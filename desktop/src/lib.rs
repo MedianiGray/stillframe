@@ -57,6 +57,19 @@ struct WindowInfo {
     height: u32,
 }
 
+/// 光标下那一层窗口（长截图自动滚动用）：除了窗口 id 还要屏幕原点，
+/// 前端才好在「窗口截图」里裁出选区对应的那块。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowHit {
+    id: u32,
+    title: String,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
 /// 一块显示器：`x/y` 是它在虚拟桌面上的原点（副屏在左时为负），`width/height` 是物理像素。
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -164,6 +177,45 @@ fn capture_frame(display: Option<u32>) -> Result<CapturedFrame, String> {
 #[tauri::command]
 fn capture_screen(display: Option<u32>) -> Result<String, String> {
     Ok(capture_frame(display)?.data_url)
+}
+
+/// 只抓一块矩形区域并直接编码成 PNG。
+///
+/// 长图自动滚动每屏都要一帧，而整屏那张 1920×1080 的 PNG 实测要 1.7–5.9 秒、走 IPC 传 1.4MB
+/// 的 base64，几十屏下来就是分钟级——用户看到的是「点了自动滚动，半天没反应」。
+/// 裁剪放在编码之前，编码与传输都只按选区大小算。
+#[tauri::command]
+fn capture_region(x: i32, y: i32, w: u32, h: u32, display: Option<u32>) -> Result<String, String> {
+    let monitor = match display {
+        Some(id) => pick_monitor(Some(id))?,
+        // 没指定屏就按矩形左上角所在的屏抓：多屏时这比「鼠标在哪」更准。
+        None => xcap::Monitor::from_point(x, y).map_err(err)?,
+    };
+    let origin_x = monitor.x().unwrap_or(0);
+    let origin_y = monitor.y().unwrap_or(0);
+    let image = monitor.capture_image().map_err(err)?;
+    let full_w = image.width();
+    let full_h = image.height();
+    let raw = image.into_raw();
+
+    let local_x = x - origin_x;
+    let local_y = y - origin_y;
+    if local_x < 0 || local_y < 0 || local_x as u32 >= full_w || local_y as u32 >= full_h {
+        return Err(format!("选区 {x},{y} 不在抓到的这块屏内"));
+    }
+    let ox = local_x as u32;
+    let oy = local_y as u32;
+    let cw = w.min(full_w - ox).max(1);
+    let ch = h.min(full_h - oy).max(1);
+
+    let mut cropped = Vec::with_capacity((cw * ch * 4) as usize);
+    for row in 0..ch {
+        let start = (((oy + row) * full_w + ox) * 4) as usize;
+        let end = start + (cw * 4) as usize;
+        cropped.extend_from_slice(&raw[start..end]);
+    }
+    let png_bytes = encode_png(cropped, cw, ch)?;
+    Ok(format!("data:image/png;base64,{}", STANDARD.encode(png_bytes)))
 }
 
 // ---------- 全局热键的落地结果 ----------
@@ -523,6 +575,129 @@ fn read_tessdata(app: AppHandle, lang: String) -> Result<String, String> {
     Err(format!("没有找到内置语言包 {file}，可改用在线源或把 tessdata 放到应用资源目录"))
 }
 
+/// 光标下是哪一层窗口（屏幕绝对坐标）。
+///
+/// 长图自动滚动不能靠抓整屏：整屏抓取会把自己拍进去，藏自己又把 WebView2 挂起。
+/// 改成抓「目标窗口」就不受遮挡影响，所以第一步要先知道目标是谁 —— 配合
+/// `ghost_self` 把自身穿透掉，这里拿到的就是选区底下真正的窗口。
+#[tauri::command]
+fn window_at(x: i32, y: i32) -> Result<WindowHit, String> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, WindowFromPoint, GA_ROOT};
+
+        let hit = unsafe { WindowFromPoint(POINT { x, y }) };
+        if hit.is_invalid() {
+            return Err("选区中心没有窗口：先确认目标窗口在这一块".to_string());
+        }
+        let root = unsafe { GetAncestor(hit, GA_ROOT) };
+        let handle = if root.is_invalid() {
+            hit.0 as usize
+        } else {
+            root.0 as usize
+        };
+        let windows = xcap::Window::all().map_err(err)?;
+        for window in &windows {
+            if window.id().unwrap_or(0) as usize != handle {
+                continue;
+            }
+            return Ok(WindowHit {
+                id: window.id().unwrap_or(0),
+                title: window.title().unwrap_or_default(),
+                x: window.x().unwrap_or(0),
+                y: window.y().unwrap_or(0),
+                width: window.width().unwrap_or(0),
+                height: window.height().unwrap_or(0),
+            });
+        }
+        // 命中的常常是顶层窗口的某个子窗口（WebView2 之类），句柄对不上抓取列表；
+        // 这时退一步按几何找：包含该点、不是自己进程、面积最小的那个窗口。
+        let own_pid = std::process::id();
+        let mut best: Option<(u64, WindowHit)> = None;
+        for window in windows {
+            if window.is_minimized().unwrap_or(false) {
+                continue;
+            }
+            if window.pid().map(|pid| pid == own_pid).unwrap_or(false) {
+                continue;
+            }
+            let (wx, wy) = (window.x().unwrap_or(0), window.y().unwrap_or(0));
+            let (ww, wh) = (window.width().unwrap_or(0), window.height().unwrap_or(0));
+            if ww < 16 || wh < 16 {
+                continue;
+            }
+            if x < wx || y < wy || x >= wx + ww as i32 || y >= wy + wh as i32 {
+                continue;
+            }
+            let area = u64::from(ww) * u64::from(wh);
+            if best.as_ref().map(|(a, _)| area < *a).unwrap_or(true) {
+                best = Some((
+                    area,
+                    WindowHit {
+                        id: window.id().unwrap_or(0),
+                        title: window.title().unwrap_or_default(),
+                        x: wx,
+                        y: wy,
+                        width: ww,
+                        height: wh,
+                    },
+                ));
+            }
+        }
+        if let Some((_, hit)) = best {
+            return Ok(hit);
+        }
+        Err(format!(
+            "这块区域不是可抓取的窗口（可能是桌面或系统层），命中的句柄 0x{handle:x}"
+        ))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (x, y);
+        Err("窗口定位仅 Windows 桌面壳支持".to_string())
+    }
+}
+
+/// 把自身窗口「隐身」而不是隐藏。
+///
+/// 长截图自动滚动要在隐藏自己之后继续抓帧，但窗口一旦 hide，WebView2 会把主窗 JS
+/// 挂起，抓帧定时器跟着停摆，拿到的永远是隐藏前那一帧（自己的界面），拼出来就是
+/// 一屏说明页。这里改用分层窗口 alpha=0：窗口还在屏上、页面照常跑，只是合成器
+/// 不再画它，抓屏就拍不到自己。
+#[tauri::command]
+fn ghost_self(window: tauri::WebviewWindow, enable: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{COLORREF, HWND};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE,
+            LWA_ALPHA, WS_EX_LAYERED, WS_EX_TRANSPARENT,
+        };
+
+        let raw = window.hwnd().map_err(|error| format!("取窗口句柄失败：{error}"))?;
+        let hwnd = HWND(raw.0);
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            if enable {
+                // 透明之外还要穿透鼠标：长图要拿「选区底下到底是谁」，命中测试必须越过自己。
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as isize | WS_EX_TRANSPARENT.0 as isize);
+                SetLayeredWindowAttributes(hwnd, COLORREF(0), 0, LWA_ALPHA)
+                    .map_err(|error| format!("设置窗口透明度失败：{error}"))?;
+            } else {
+                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_LAYERED.0 as isize) & !(WS_EX_TRANSPARENT.0 as isize));
+            }
+        }
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, enable);
+        Err("窗口隐身仅 Windows 桌面壳支持".to_string())
+    }
+}
+
 /// 截图前把自己藏起来，避免把 Stillframe 自己拍进画面。
 #[tauri::command]
 fn hide_self(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -562,42 +737,121 @@ fn wheel_delta(notches: i32) -> i32 {
 /// 只发竖向滚轮：横向自动滚动目标窗口命中率低，仍走手动追加。
 /// 注入前把光标挪到目标点，注入后立刻挪回原处，避免抢用户的鼠标。
 #[tauri::command]
-fn scroll_at(x: i32, y: i32, notches: i32) -> Result<(), String> {
+fn scroll_at(
+    x: i32,
+    y: i32,
+    notches: i32,
+    target: Option<u32>,
+    delta: Option<i32>,
+) -> Result<(), String> {
     #[cfg(windows)]
     {
-        use windows::Win32::Foundation::POINT;
+        use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
         use windows::Win32::UI::Input::KeyboardAndMouse::{
             SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_WHEEL, MOUSEINPUT,
         };
-        use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            ChildWindowFromPointEx, GetCursorPos, SendMessageTimeoutW, SetCursorPos,
+            SetForegroundWindow, WindowFromPoint, CWP_SKIPDISABLED, CWP_SKIPINVISIBLE,
+            CWP_SKIPTRANSPARENT, SMTO_ABORTIFHUNG, SMTO_BLOCK, WM_MOUSEWHEEL,
+        };
+
+        // 一档 120 只对传统 Win32 列表准确；浏览器类应用（CEF / WebView2）会把一档折算成
+        // 「3 行 × 行高」，实际位移可能是 80~200px，按整屏高度灌进去会滚过头、找不到重叠。
+        // 所以允许直接给原始 delta（像素级细步），没给才按档折算。
+        let step = delta.unwrap_or_else(|| wheel_delta(notches));
 
         let mut origin = POINT::default();
         unsafe { GetCursorPos(&mut origin) }.map_err(err)?;
-
         unsafe { SetCursorPos(x, y) }.map_err(err)?;
-        let wheel = MOUSEINPUT {
-            dx: 0,
-            dy: 0,
-            mouseData: wheel_delta(notches) as u32,
-            dwFlags: MOUSEEVENTF_WHEEL,
-            time: 0,
-            dwExtraInfo: 0,
+
+        // 滚轮发给谁，踩过三条实测结论：
+        // 1) SendInput 走「光标下窗口」，但要不要滚非活动窗口取决于系统「悬停滚动非活动
+        //    窗口」设置；壳隐身、焦点落桌面时会一个像素都不滚。
+        // 2) PostMessageW 到顶层窗口 —— 实测零位移，Chromium/CEF 的输入管线把没有硬件
+        //    时间戳的异步消息直接丢了。
+        // 3) SendMessageW（同步）到光标下那个渲染子窗口（Chrome Legacy Window 之类）——
+        //    实测有效，也不依赖前台状态。这才是浏览器类窗口的正解。
+        // 只投一站：同一屏发两次就是双倍滚动，前端那套自适应步长再准也救不回来。
+        let wparam = WPARAM((step as u16 as usize) << 16);
+        let lparam = LPARAM((((y as u32) & 0xFFFF) << 16 | ((x as u32) & 0xFFFF)) as isize);
+
+        // WindowFromPoint 只给到「点在这一层的哪个窗口」。Chromium / CEF / WebView2 的顶层
+        // 窗口不吃 WM_MOUSEWHEEL，真正滚动的渲染子窗口在它下面一层（Chrome Legacy Window /
+        // Chrome_RenderWidgetHostHWND）。所以命中后要一路往最深的子窗口走，投给那个。
+        let mut sink_hit = unsafe { WindowFromPoint(POINT { x, y }) };
+        for _ in 0..8 {
+            if sink_hit.is_invalid() {
+                break;
+            }
+            let child = unsafe {
+                ChildWindowFromPointEx(
+                    sink_hit,
+                    POINT { x, y },
+                    CWP_SKIPDISABLED | CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT,
+                )
+            };
+            if child.is_invalid() || child == sink_hit {
+                break;
+            }
+            sink_hit = child;
+        }
+
+        let sink = if !sink_hit.is_invalid() {
+            Some(sink_hit)
+        } else {
+            target
+                .filter(|id| *id != 0)
+                .map(|id| HWND(id as usize as *mut core::ffi::c_void))
         };
-        let input = INPUT {
-            r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: wheel },
-        };
-        let sent = unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32) };
+
+        let mut delivered = false;
+        if let Some(sink) = sink {
+            let mut worked: usize = 0;
+            let ok = unsafe {
+                SendMessageTimeoutW(
+                    sink,
+                    WM_MOUSEWHEEL,
+                    wparam,
+                    lparam,
+                    SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                    200,
+                    Some(&mut worked as *mut usize),
+                )
+            };
+            // 返回值 0 只表示「按默认处理」，消息已经进了目标的消息队列，照样算送达。
+            delivered = ok.0 != 0 || !sink.is_invalid();
+            let _ = unsafe { SetForegroundWindow(sink) };
+        }
+
+        if !delivered {
+            // 光标下没有可投递的窗口（落在桌面、纯 GPU 游戏窗口）时，只剩真实滚轮这条。
+            let wheel = MOUSEINPUT {
+                dx: 0,
+                dy: 0,
+                mouseData: step as u32,
+                dwFlags: MOUSEEVENTF_WHEEL,
+                time: 0,
+                dwExtraInfo: 0,
+            };
+            let input = INPUT {
+                r#type: INPUT_MOUSE,
+                Anonymous: INPUT_0 { mi: wheel },
+            };
+            if unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32) } != 0 {
+                delivered = true;
+            }
+        }
         // 先复位光标，再汇报结果：即使注入失败也不能把鼠标留在原地。
         unsafe { SetCursorPos(origin.x, origin.y) }.map_err(err)?;
-        if sent == 0 {
+        if !delivered {
             return Err("滚轮事件没有送达目标窗口".to_string());
         }
         Ok(())
     }
     #[cfg(not(windows))]
     {
-        let _ = (x, y, notches);
+        let _ = (x, y, notches, target, delta);
         Err("自动滚动目前只在 Windows 桌面壳实现".to_string())
     }
 }
@@ -1699,6 +1953,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             capture_screen,
+            capture_region,
             capture_frame,
             displays,
             enter_overlay,
@@ -1711,6 +1966,8 @@ pub fn run() {
             list_windows,
             hide_self,
             show_self,
+            ghost_self,
+            window_at,
             self_rect,
             scroll_at,
             start_recording,

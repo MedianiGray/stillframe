@@ -119,3 +119,30 @@ export function sampledDifference(a: HTMLCanvasElement, b: HTMLCanvasElement): n
   }
   return total ? changed / total : 0;
 }
+
+/**
+ * 这一帧是不是「一块纯色」（或者接近纯色的空画面）。
+ *
+ * 纯色帧里每一行都一样，任何垂直偏移都能被拼上——不拦的话，一块黑屏会被反复
+ * 「拼」成三十屏、每一屏都往上长，用户最后拿到一张几万像素高的纯色图。
+ * 用亮度跨度判：黑底红字、深色 UI 上的白字都会因为跨度大被判成「有内容」。
+ */
+export function isFlatFrame(canvas: HTMLCanvasElement, spread = 6): boolean {
+  const cols = 48;
+  const rows = 48;
+  const tmp = document.createElement('canvas');
+  tmp.width = cols;
+  tmp.height = rows;
+  const ctx = tmp.getContext('2d');
+  if (!ctx) return true;
+  ctx.drawImage(canvas, 0, 0, cols, rows);
+  const data = ctx.getImageData(0, 0, cols, rows).data;
+  let min = 255;
+  let max = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const luma = (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000;
+    if (luma < min) min = luma;
+    if (luma > max) max = luma;
+  }
+  return max - min < spread;
+}

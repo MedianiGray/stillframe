@@ -189,6 +189,34 @@ export async function nativeCaptureScreen(display?: number): Promise<HTMLCanvasE
   return dataUrlToCanvas(payload);
 }
 
+/**
+ * 原生只抓一块矩形（屏幕绝对坐标），返回选区大小的画布；浏览器 / Android 返回 null。
+ *
+ * 长图逐屏采集用它：整屏抓取实测一次 1.7–5.9 秒、走 IPC 传 1.4MB，几十屏就是分钟级；
+ * 选区裁剪放到原生侧、编码前做，单帧只剩几百 KB。
+ */
+export async function nativeCaptureRegion(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  display?: number,
+): Promise<HTMLCanvasElement | null> {
+  const invoke = desktopInvoke();
+  if (!invoke) return null;
+  const payload = await invoke('capture_region', {
+    x: Math.round(x),
+    y: Math.round(y),
+    w: Math.round(w),
+    h: Math.round(h),
+    display,
+  });
+  if (typeof payload !== 'string' || !payload.startsWith('data:image')) {
+    throw new Error('原生命令没有返回图像');
+  }
+  return dataUrlToCanvas(payload);
+}
+
 export interface NativeWindow {
   id: number;
   title: string;
@@ -257,6 +285,29 @@ export async function nativeListWindows(): Promise<NativeWindow[]> {
   return Array.isArray(rows) ? (rows as NativeWindow[]) : [];
 }
 
+/** 光标下那一层窗口（屏幕坐标）。桌面壳以外返回 null，调用方回退整屏抓帧。 */
+export async function nativeWindowAt(x: number, y: number): Promise<{
+  id: number;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} | null> {
+  if (hostKind() !== 'tauri') return null;
+  const invoke = desktopInvoke();
+  if (!invoke) return null;
+  try {
+    const hit = await invoke('window_at', { x: Math.round(x), y: Math.round(y) });
+    const row = hit as { id?: number; width?: number; height?: number } | null;
+    if (!row || typeof row.id !== 'number' || !row.width || !row.height) return null;
+    return hit as { id: number; title: string; x: number; y: number; width: number; height: number };
+  } catch (error) {
+    console.warn('[scroll] window_at failed', String(error));
+    return null;
+  }
+}
+
 /** 读桌面壳内置的 OCR 语言包（gz 的 base64），让取字不依赖网络。 */
 export async function nativeTessdata(lang: string): Promise<string | null> {
   const invoke = desktopInvoke();
@@ -292,13 +343,39 @@ export async function nativeShowSelf(): Promise<void> {
 }
 
 /**
+ * 把自身窗口变透明但不隐藏（长图自动滚动专用）。
+ *
+ * 窗口 hide 会把 WebView2 的主窗 JS 挂起，抓帧定时器随之停摆，之后的每一帧都还是
+ * 隐藏前那一张（自己的界面）。alpha=0 的分层窗口仍在屏上、页面照常跑，抓屏却拍不到
+ * 它，正好满足「一边看不见自己、一边继续抓帧拼接」。
+ * 老壳没有 ghost_self 时回落到 hide/show，行为不比现在差。
+ */
+export async function nativeGhostSelf(enable: boolean): Promise<boolean> {
+  if (hostKind() !== 'tauri') return false;
+  const invoke = desktopInvoke();
+  if (!invoke) return false;
+  try {
+    await invoke('ghost_self', { enable });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 向屏幕坐标注入滚轮事件（自动滚动长截图）。notches 为「档」数，正数向下。
  * 非 Windows 桌面壳会抛错，调用方据此回退手动模式。
  */
-export async function nativeScroll(x: number, y: number, notches: number): Promise<void> {
+export async function nativeScroll(
+  x: number,
+  y: number,
+  notches: number,
+  target?: number,
+  delta?: number,
+): Promise<void> {
   const invoke = desktopInvoke();
   if (!invoke) throw new Error('自动滚动需要桌面壳');
-  await invoke('scroll_at', { x: Math.round(x), y: Math.round(y), notches });
+  await invoke('scroll_at', { x: Math.round(x), y: Math.round(y), notches, target, delta });
 }
 
 /** 桌面壳自身窗口的屏幕矩形（物理像素），用于判断它会不会挡在截取区域上。 */

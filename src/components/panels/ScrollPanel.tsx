@@ -17,13 +17,14 @@ import type { ScreenSession } from '../../lib/capture';
 import { grabRegion } from '../../lib/capture';
 import { stitchHorizontal, stitchVertical } from '../../lib/stitch';
 import {
+  isFlatFrame,
   judgeScroll,
   sampledDifference,
   shadowsCapture,
   wheelNotches,
   type ScrollSample,
 } from '../../lib/autoscroll';
-import { hostKind, nativeHideSelf, nativeScroll, nativeSelfRect, nativeShowSelf } from '../../lib/desktop';
+import { hostKind, nativeCaptureRegion, nativeCaptureScreen, nativeGhostSelf, nativeHideSelf, nativeScroll, nativeSelfRect, nativeShowSelf, nativeWindowAt } from '../../lib/desktop';
 import { canvasToBlob, copyBlobToClipboard, downloadBlob, timestampName } from '../../lib/image';
 import { QQ_TEXT } from '../../lib/qqspec';
 import { useToast } from '../Toasts';
@@ -39,6 +40,21 @@ interface ScrollPanelProps {
 const BTN =
   'flex h-[30px] w-[30px] items-center justify-center rounded-[2px] text-[#D6DBE0] transition-colors hover:bg-white/10 disabled:opacity-35';
 const BTN_ON = 'bg-[#12B7F5]/22 text-[#5FD3FF] ring-1 ring-[#12B7F5]/60';
+
+/**
+ * 逐屏诊断（每帧的 diff / overlap / 画布高度）。
+ *
+ * 自动滚动是「注入 → 抓帧 → 判重叠」三段串起来的，出问题时界面只能显示一个最终结果，
+ * 看不出是没滚、滚过头还是被判成到底。默认关（控制台不该有噪音），
+ * 排障时在控制台执行 localStorage.setItem('sf-debug-scroll','1') 再刷新即可打开。
+ */
+const DEBUG_SCROLL = (() => {
+  try {
+    return localStorage.getItem('sf-debug-scroll') === '1';
+  } catch {
+    return false;
+  }
+})();
 
 export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPanelProps) {
   const toast = useToast();
@@ -58,9 +74,10 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
     const holder = holderRef.current;
     if (!holder) return;
     holder.replaceChildren(result);
-    result.className = 'max-h-full max-w-full object-contain shadow-stage';
+    result.className = 'shadow-stage object-contain';
     result.style.width = 'auto';
     result.style.height = 'auto';
+    result.style.maxWidth = '100%';
   }, [result]);
 
   // 卸载时别把自动滚动留在后台继续注入滚轮。
@@ -113,34 +130,136 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
     runningRef.current = true;
     setAutoScroll(true);
     setBusy(true);
-    const notches = wheelNotches(rect.h);
+    // 一档一档地滚：浏览器类应用的每档像素并不相同（CEF 常按「3 行」折算，比 50px 大），
+    // 按整屏高度一次灌七八档会滚过头、找不到重叠。小步滚 + 没滚就叠加，稳得多。
+    const notches = 1;
     let base = resultRef.current;
     let lastFrame = grabRegion(session.video, rect);
     const samples: ScrollSample[] = [];
     // 窗口藏起来的那几秒里，界面上的 toast 用户是看不见的：结果先记账，露脸后再报。
     let hidden = false;
+    let ghosted = false;
     let outcome: { message: string; kind: 'ok' | 'warn' } | null = null;
     try {
-      // 本窗口压在选区上时，滚一屏就会把它自己拍进去、拼进长图：先收起来，结束后再露面。
       // 自身窗口是屏幕绝对坐标，选区是图内坐标，比较前要补上这块屏的原点（多屏时不是 0）。
       const self = await nativeSelfRect();
       const offset = session.origin ?? { x: 0, y: 0 };
-      if (self && shadowsCapture(self, rect, 8, offset)) {
-        hidden = true;
-        await nativeHideSelf();
-        // 等窗口真正退场（任务栏与焦点动画）再取基准帧，否则首帧还是带着自己。
-        await new Promise((r) => setTimeout(r, 220));
-        lastFrame = grabRegion(session.video, rect);
+      const overlaps = Boolean(self && shadowsCapture(self, rect, 8, offset));
+
+      // 抓整屏的路线要求「自己不可见」，而 hide 与全透明都会让 WebView2 挂起、冻结主窗
+      // JS：抓帧定时器一停，拿到的永远是隐藏前那一帧（自己的界面）。所以隐身只做一次，
+      // 之后的每一帧都由本条流程自己按需现抓（见 fetchFrame），不再依赖页面内的定时器。
+      // 先把自己变成看不见也点不到，再问命中测试底下是谁，才能问对人。
+      if (self && overlaps) {
+        ghosted = await nativeGhostSelf(true);
+        if (!ghosted) {
+          hidden = true;
+          await nativeHideSelf();
+        }
       }
 
+      const centerX = rect.x + rect.w / 2 + offset.x;
+      const centerY = rect.y + rect.h / 2 + offset.y;
+      const hit = await nativeWindowAt(centerX, centerY).catch(() => null);
+      const target = hit && hit.id ? hit : null;
+      if (DEBUG_SCROLL) {
+        console.info('[scroll] geom', JSON.stringify({
+          rect,
+          video: [session.video.width, session.video.height],
+          origin: session.origin,
+          self: self ? [self.x, self.y, self.width, self.height] : null,
+          overlaps,
+          ghosted,
+          center: [centerX, centerY],
+          target: target ? [target.id, target.title, target.x, target.y, target.width, target.height] : null,
+        }));
+      }
+
+      const fetchFrame = async (): Promise<HTMLCanvasElement> => {
+        // 一律按屏幕实时抓。窗口截图这条路实测不可用：GPU 合成的浏览器窗口
+        // （Edge / Chromium / WebView2）抓回来的是缓存的旧位图，页面真滚了 200px，
+        // 两次抓帧的 MD5 也完全一样。屏幕抓取是实时的，壳此时已隐身，选区底下是什么就抓什么。
+        // 抓选区而不是整屏：整屏一帧实测 1.7–5.9 秒、传 1.4MB，逐屏累积就是分钟级。
+        const region = await nativeCaptureRegion(
+          rect.x + offset.x,
+          rect.y + offset.y,
+          rect.w,
+          rect.h,
+        ).catch(() => null);
+        if (region) return region;
+        const full = await nativeCaptureScreen().catch(() => null);
+        if (full) {
+          return grabRegion(full, { x: rect.x + offset.x, y: rect.y + offset.y, w: rect.w, h: rect.h });
+        }
+        return grabRegion(session.video, rect);
+      };
+
+      // 基准帧换成「此刻目标窗口真实的样子」：框选时的 seed 是全屏覆盖层拍的，带着自己的说明页。
+      const beforeHide = lastFrame;
+      lastFrame = await fetchFrame();
+      // 窗口刚隐形、目标窗口刚被置前，画面可能还差一两帧：轮询到真的变了再当基准。
+      for (let i = 0; i < 5; i += 1) {
+        if (sampledDifference(beforeHide, lastFrame) > 0.02) break;
+        await new Promise((r) => setTimeout(r, 240));
+        lastFrame = await fetchFrame();
+      }
+      base = lastFrame;
+      resultRef.current = base;
+      setResult(base);
+      setFrames(1);
+      setLastOverlap(null);
+
+      // 纯色选区里每一行都一样，任何偏移都会被「拼上」，会把同一张空图反复拼三十屏；
+      // 先验一次，纯色就直接收手并说清原因，别给用户一张几万像素高的纯色图。
+      if (isFlatFrame(base)) {
+        outcome = {
+          message: '选区内是一块纯色，没有可拼接的内容：确认目标窗口落在选区里，或换一块区域再试',
+          kind: 'warn',
+        };
+        return;
+      }
+
+      // 一档 120 对浏览器类应用并不等于固定像素（CEF 按「3 行」折算），按整屏高度灌进去
+      // 会滚过头、找不到重叠。这里直接注入原始 delta 并自适应：滚不动就加倍，
+      // 滚过头（完全没有重叠）就减半，直到每步都留得下足够的重叠区。
+      let delta = 40;
       for (let frame = 0; frame < 30 && runningRef.current; frame += 1) {
         // 滚轮要注到屏幕绝对坐标上：选区是图内坐标，得补上这块屏的原点。
-        await nativeScroll(rect.x + rect.w / 2 + offset.x, rect.y + rect.h / 2 + offset.y, notches);
-        // 原生会话 320ms 抓一次帧，等它刷新并让目标窗口滚稳。
-        await new Promise((r) => setTimeout(r, 620));
-        const next = grabRegion(session.video, rect);
+        await nativeScroll(centerX, centerY, 1, target?.id, delta);
+        // 让目标窗口滚稳；窗口截图是现抓的，不用等整屏定时器那一档。
+        await new Promise((r) => setTimeout(r, 560));
+        let next = await fetchFrame();
+        // 刚置前的第一次注入常常被吃掉（窗口还没拿到焦点），画面一点没动：
+        // 再补一次，最多三次；连续补不上才算「滚不动了」。
+        let retries = 0;
+        while (
+          retries < 3 &&
+          runningRef.current &&
+          sampledDifference(lastFrame, next) < 0.02
+        ) {
+          delta = Math.min(240, delta * 2);
+          retries += 1;
+          await nativeScroll(centerX, centerY, 1, target?.id, delta);
+          await new Promise((r) => setTimeout(r, 560));
+          next = await fetchFrame();
+        }
         const stitched = stitchVertical(base, next);
         samples.push({ overlap: stitched.overlap, difference: sampledDifference(lastFrame, next) });
+        if (DEBUG_SCROLL) {
+          console.info('[scroll] frame', JSON.stringify({
+            i: frame,
+            delta,
+            diff: Number(sampledDifference(lastFrame, next).toFixed(4)),
+            overlap: stitched.overlap,
+            canvas: [base.width, base.height],
+            retries,
+            next: [next.width, next.height],
+          }));
+        }
+        // 一步滚过了整个选区（没有任何重叠）时把步长减半，下一帧就能接上。
+        if (stitched.overlap === 0 && sampledDifference(lastFrame, next) > 0.02) {
+          delta = Math.max(15, Math.floor(delta / 2));
+        }
         if (stitched.overlap > 0 && stitched.canvas.height > base.height) {
           base = stitched.canvas;
           applyStitched(base, stitched.overlap);
@@ -149,7 +268,16 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
 
         const verdict = judgeScroll(samples);
         if (verdict === 'end') {
-          outcome = { message: `已滚到底，共 ${samples.length} 屏，自动滚动结束`, kind: 'ok' };
+          // 连一屏都没滚动，多半不是「到底了」，而是目标窗口根本不收这个滚轮消息
+          // （Windows 11 记事本这类打包 / XAML 应用就是这样）。别把失败说成成功。
+          outcome =
+            samples.length <= 2
+              ? {
+                  message: '目标窗口没有响应自动滚动，已切换为手动追加：滚动后点加号即可',
+                  kind: 'warn',
+                }
+              : { message: `已滚到底，共 ${samples.length} 屏，自动滚动结束`, kind: 'ok' };
+          if (samples.length <= 2) setShowManual(true);
           break;
         }
         if (verdict === 'fallback') {
@@ -173,15 +301,30 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
       setBusy(false);
       if (hidden) {
         try {
-          await nativeShowSelf();
+          if (ghosted) {
+            // 透明隐身失败的恢复是幂等的：再发一次 off 也不会把窗口弄坏。
+            const restored = await nativeGhostSelf(false);
+            if (!restored) await nativeShowSelf();
+          } else {
+            await nativeShowSelf();
+          }
         } catch {
           // 恢复失败不该掩盖前面的结果，交给用户自己关窗。
         }
       }
       if (outcome) {
         const suffix =
-          hidden && outcome.kind === 'ok' ? '（期间本窗口压住选区，已暂时隐藏再恢复）' : '';
+          hidden && outcome.kind === 'ok' ? '（期间本窗口压住选区，已暂时隐身再恢复）' : '';
         toast(`${outcome.message}${suffix}`, outcome.kind);
+      }
+      if (DEBUG_SCROLL) {
+        console.info('[scroll] done', JSON.stringify({
+          frames: samples.length,
+          base: [resultRef.current.width, resultRef.current.height],
+          ghosted,
+          hidden,
+          outcome: outcome?.message ?? null,
+        }));
       }
     }
   };
@@ -221,8 +364,8 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-ink-950">
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-6 pb-16">
-        <div ref={holderRef} className="flex max-h-full items-center justify-center" />
+      <div className="relative flex min-h-0 flex-1 items-start justify-center overflow-auto p-6 pb-16">
+        <div ref={holderRef} className="flex w-full items-start justify-center" />
         <div className="pointer-events-none absolute left-4 top-3 flex items-center gap-2 font-mono text-[10px] tracking-wider text-muted/70">
           <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70">{QQ_TEXT.longTool}</span>
           <span>

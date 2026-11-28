@@ -4,7 +4,14 @@ export interface StitchResult {
   confidence: number;
 }
 
-function rowSignatures(canvas: HTMLCanvasElement, cols = 32): { data: Float32Array; rows: number } {
+interface RowSignatures {
+  data: Float32Array;
+  rows: number;
+  /** 每一行的列向标准差：用来判断这行到底是「有字的行」还是「纯色空白行」。 */
+  spread: Float32Array;
+}
+
+function rowSignatures(canvas: HTMLCanvasElement, cols = 96): RowSignatures {
   const rows = canvas.height;
   const tmp = document.createElement('canvas');
   tmp.width = cols;
@@ -14,47 +21,72 @@ function rowSignatures(canvas: HTMLCanvasElement, cols = 32): { data: Float32Arr
   ctx.drawImage(canvas, 0, 0, cols, rows);
   const pixels = ctx.getImageData(0, 0, cols, rows).data;
   const data = new Float32Array(rows * cols);
+  const spread = new Float32Array(rows);
   for (let y = 0; y < rows; y += 1) {
+    let sum = 0;
     for (let x = 0; x < cols; x += 1) {
       const i = (y * cols + x) * 4;
-      data[y * cols + x] = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+      const lum = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+      data[y * cols + x] = lum;
+      sum += lum;
     }
+    const mean = sum / cols;
+    let variance = 0;
+    for (let x = 0; x < cols; x += 1) {
+      const d = data[y * cols + x] - mean;
+      variance += d * d;
+    }
+    spread[y] = Math.sqrt(variance / cols);
   }
-  return { data, rows };
+  return { data, rows, spread };
 }
 
 /**
  * Find how many trailing rows of `top` repeat at the head of `bottom`.
- * Uses coarse luminance rows and a sampled comparison so it stays fast on long captures.
+ *
+ * 两个坑决定了这里必须「跳过空白行」：
+ * 1. 深色界面上大片纯色，空白行两侧差恒为 0，会把任何一个 overlap 的均分稀释到 0，
+ *    于是算法系统性偏向最小 overlap（实测在 540 高的视口里会判成 26px）。
+ * 2. 只有真带内容的行才有区分度，只看这些行才不会让「凑巧对上几行空白」胜出。
+ * 同时要求有效行数达到下限，避免只拿两三行就下结论。
  */
 export function findOverlap(
   top: HTMLCanvasElement,
   bottom: HTMLCanvasElement,
   options: { min?: number; max?: number; tolerance?: number } = {},
 ): { overlap: number; confidence: number } {
-  const cols = 32;
+  const cols = 96;
   const a = rowSignatures(top, cols);
   const b = rowSignatures(bottom, cols);
   const limit = Math.min(a.rows, b.rows);
   const minOverlap = options.min ?? 24;
   const maxOverlap = options.max ?? Math.min(limit, 2400);
-  const tolerance = options.tolerance ?? 9;
+  const tolerance = options.tolerance ?? 12;
+  // 行内标准差低于这个值就当作空白行：纯色背景、留白段落都落在这一档。
+  const blank = 6;
 
   let best: { overlap: number; score: number } = { overlap: 0, score: Number.POSITIVE_INFINITY };
 
   for (let overlap = minOverlap; overlap <= maxOverlap; overlap += 1) {
     const step = overlap > 600 ? 3 : 1;
     let sum = 0;
-    let samples = 0;
+    let counted = 0;
     for (let row = 0; row < overlap; row += step) {
-      const topRow = (a.rows - overlap + row) * cols;
-      const bottomRow = row * cols;
+      const topIndex = a.rows - overlap + row;
+      const bottomIndex = row;
+      if (Math.max(a.spread[topIndex], b.spread[bottomIndex]) < blank) continue;
+      const topRow = topIndex * cols;
+      const bottomRow = bottomIndex * cols;
+      let lineSum = 0;
       for (let x = 0; x < cols; x += 1) {
-        sum += Math.abs(a.data[topRow + x] - b.data[bottomRow + x]);
+        lineSum += Math.abs(a.data[topRow + x] - b.data[bottomRow + x]);
       }
-      samples += 1;
+      sum += lineSum / cols;
+      counted += 1;
     }
-    const score = sum / (samples * cols);
+    // 有效行太少就是不可信：1/8 的 overlap 至少得有一行带内容。
+    if (counted < Math.max(8, Math.floor(overlap / 8))) continue;
+    const score = sum / counted;
     if (score < best.score) best = { overlap, score };
   }
 
