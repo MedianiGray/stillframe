@@ -1,5 +1,28 @@
 # 变更记录
 
+## v0.4 第十七批：热键与托盘事件被吃掉，快捷浮窗其实没联动（2026-11-29）
+
+### 修：全局热键、托盘「截一张」、浮窗事件全部静默失效
+
+- 现象：按下 `Ctrl+Alt+S / C / R / O / F` 界面毫无反应，模式不切、也不开拍；托盘菜单里的「截一张」同样没动静。日志里热键注册全是「生效」，所以问题不在注册。
+- 根因在 `src/lib/desktop.ts` 的 `onHostEvent`。Tauri 2 的 event 回调传进来的是**整条事件对象** `{ event, id, payload }`，而这里写的是 `handler(String(payload ?? ''))`——`String(对象)` 得到 `"[object Object]"`。前端 `handle(mode)` 拿这个字符串去比对 `snap / scroll / record / ocr / translate`，永远落在白名单之外，于是 `return` 掉，界面看起来像根本没收到事件。
+- 复现方式：在页面里挂一条自己的监听，再从前端 `emit` 一条 `stillframe://shortcut`，看到回调收到的是对象而不是裸字符串；此时主界面标题仍是「捕捉台 · 截图」。
+- 改法：回调里先取 `.payload`（对象形如 `{ payload }` 时取内层，否则按原值），再 `String()`。改完同一条事件立刻把标题切成「捕捉台 · 长图」，`quick_action` 也能把主窗切到「取字」。
+
+### 修：浏览器扩展没有图标，装上是个白板方块
+
+- `extension/manifest.json` 既没声明 `icons`，也没给 `action.default_icon`，真装到浏览器里扩展栏显示的是系统生成的占位图。
+- 从桌面壳的 `desktop/icons/icon.png`（1024×1024）按 LANCZOS 生成 16 / 32 / 48 / 128 四档，落到 `extension/icons/`，manifest 两处都指向它。
+
+### 验：录屏面板在 1180 CSS px 下并不裁字
+
+- 把主窗用 Win32 `MoveWindow` 收到 1180 宽（WebView 报 `innerWidth 1166`、`devicePixelRatio 1.25`），再对整页做一次横向溢出扫描：没有任何元素 `right > innerWidth` 或 `left < 0`。说明文案、五宫格模式卡、窗口截图下拉都在 `max-w-[840px]` 容器里正常换行。此前的「文案被裁」是更窄窗口下的旧印象，不再复现。
+
+### 已知：WebView2 起不来时壳会直接死
+
+- 自动化期间反复出现两种：`0x800705B4`（创建超时）、`0x80010108`（被调用的对象已与客户端断开，通常是 webview 进程被杀之后立刻重启导致）。两种情况都是 setup 返回 Err，进程直接退出、主窗根本没建出来，日志里只有一行 `[panic] Failed to setup app`。
+- 这不是截图功能的问题，是启动期对系统组件的依赖太硬。眼下的恢复办法是：杀掉命令含 `stillframe` / `medianigray` 的 `msedgewebview2.exe`，等 8 秒以上再启动。要不要在启动失败时自动退避重试，留待后续决定。
+
 ## v0.4 第十六批：长图自动滚动的注入链与重叠判定重写（2026-11-28）
 
 ### 修：滚轮到底该发给谁——三条路逐一实测

@@ -426,7 +426,14 @@ export async function onHostEvent(
   const internals = (window as unknown as TauriInternals).__TAURI_INTERNALS__;
   if (!internals?.invoke || typeof internals.transformCallback !== 'function') return null;
 
-  const id = internals.transformCallback((payload) => handler(String(payload ?? '')));
+  // Tauri 2 的回调收到的是整条 Event（{ event, id, payload }），不是裸 payload。
+  // 直接 String(它) 会得到 "[object Object]"，于是热键、托盘「截一张」、浮窗事件
+  // 全部被静默丢掉——模式切不过去，界面看起来像根本没收到。必须取 .payload。
+  const id = internals.transformCallback((event) => {
+    const boxed = event as { payload?: unknown } | null | undefined;
+    const value = boxed && typeof boxed === 'object' && 'payload' in boxed ? boxed.payload : boxed;
+    handler(value == null ? '' : String(value));
+  });
   await internals.invoke('plugin:event|listen', {
     event,
     target: { kind: 'WebviewWindow', label: 'main' },
