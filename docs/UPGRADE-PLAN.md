@@ -378,6 +378,8 @@
 3. **开机自启**：不弹 UAC 的唯一正路是 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，值名 `Stillframe`，数据 `"<exe 路径>" --quick`——自启直接进快捷浮窗，不打扰桌面。设置面板的勾选失败要回读真实状态，不能只 toast 成功。
 4. **崩溃可见**：GUI 子系统没有控制台，panic 默认静默。装 `panic::set_hook` 把位置与信息写进 boot 日志；启动链路上留 `run start` / `setup begin` / `start_quick` 三段标记，下次卡住能一眼看出卡在哪一段。
 
+> **补记（2026-11-29）**：WebView2 的瞬时故障（`0x800705B4` 建窗超时、`0x80010108` 客户端已断开）会让 `run()` 里直接 panic，主窗不出现、用户只看到「双击没反应」。现在把 `builder.run(...)` 套进 `catch_unwind`：失败落日志、等 3 秒、带 `STILLFRAME_BOOT_RETRY=1` 自重启一次，仍失败就明确放弃并说明「多半是 WebView2 运行时本身坏了」。用 `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` 指向不存在的目录强制失败，整条路径真机跑通（一次失败 → 自重启 → 二次失败 → 放弃，进程归零）。
+
 验收（真机）：启动 → 主窗可见 → 发 `WM_CLOSE` → 进程存活且窗口隐藏 → 再次启动 exe → 第二个进程立即退出、原窗口恢复可见、进程数仍为 1；自启探针 on 后注册表出现带 `--quick` 的值、off 后删净，两次回读状态一致。
 
 > **补记（2026-11-29）**：托盘的四个菜单项与全局热键共用一条前端事件 `stillframe://shortcut`，此前 `onHostEvent` 把 Tauri 2 传来的整条事件对象当 payload 字符串用（`String(对象)` = `"[object Object]"`），白名单比对全部落空，界面表现为「按热键没反应、托盘截一张没反应」。已在 `src/lib/desktop.ts` 里改成取 `.payload`，真机复验：同一条事件能把标题从「捕捉台 · 截图」切到「长图 / 取字」，快捷浮窗的五个按钮也能驱动主窗切模式。托盘本体在当前会话里不可见（虚拟桌面无任务栏、XAML 托盘不暴露 UIA 元素），所以「逐项点菜单」这一层仍是以事件链路等价验证，不是鼠标点击验证。
@@ -451,6 +453,8 @@
 **性能**：`capture_screen` 每调用一次就重建一次 DXGI 会话（1.7–5.9 秒/次），`scroll_at` 约 1.5 秒/次——逐屏耗时主项在此，要真正快起来得把抓屏会话常驻。
 
 **自检**：`tools/shell-probe.mjs --flow=scroll` 走完整链路（含选区双击收口）；叠加算法用离线靶场复算；`capture_region` 与整屏裁剪逐像素比对。
+
+> **验不下去的环境原因（2026-11-29 补记）**：为判断「注入到底有没有到目标窗口」，直接用 `WindowFromPoint` 与页面内计数器核对——本机桌面上常驻多个置顶窗口（豆包主窗、tk、其它工具），`WindowFromPoint` 命中的总是它们；即便把靶场 `SetWindowPos(HWND_TOPMOST)` 抬到最前，命中的仍不是靶场。同一时刻注入的**真实鼠标点击**在页面里计数为 0（`SetCursorPos` 生效、`SendInput` 返回 1、页面 `mousedown` 计数器仍是 0），说明输入被上层窗口吃掉。UIA 侧也试过：Chromium 的 Document 确实暴露 `ScrollPattern`（`scrollable=true`、view 14.4%），但 `Scroll(LargeIncrement)` 后百分比纹丝不动。结论是这台机器上没法得到「干净前台」，注入链只能等无干扰的桌面复验，不是代码里再换一种投递方式能解决的。
 
 
 ## 6 质量与验收

@@ -2260,7 +2260,33 @@ pub fn run() {
             }
             Ok(())
         });
-    builder
-        .run(tauri::generate_context!())
-        .expect("启动 Stillframe 桌面壳失败");
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        builder.run(tauri::generate_context!())
+    }));
+
+    match result {
+        // 正常退出（用户点「退出 定格」）或 run 返回 Ok。
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => log_line(&format!("[boot] 事件循环返回错误：{error}")),
+        // 走到这里通常是 WebView2 建窗失败（0x800705B4 超时 / 0x80010108 客户端已断开）。
+        // Tauri 在这种情况里直接 panic，主窗根本没建出来，用户看到的是「双击没反应」。
+        // 退避几秒再自重启一次，把这类瞬时故障吃掉；重试标记放环境变量里，避免无限套娃。
+        Err(_) => {
+            let retried = std::env::var("STILLFRAME_BOOT_RETRY").unwrap_or_default() == "1";
+            if retried {
+                log_line("[boot] 重试后仍失败，放弃：多半是 WebView2 运行时本身坏了");
+            } else {
+                log_line("[boot] 建窗失败，3 秒后自重启一次");
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if let Ok(exe) = std::env::current_exe() {
+                    let args: Vec<String> = std::env::args().skip(1).collect();
+                    let spawned = std::process::Command::new(exe)
+                        .args(args)
+                        .env("STILLFRAME_BOOT_RETRY", "1")
+                        .spawn();
+                    log_line(&format!("[boot] 自重启：{spawned:?}"));
+                }
+            }
+        }
+    }
 }
