@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 桌面壳前端验收：通过 WebView2 的 CDP 端点接管真实窗口，检查渲染与关键交互。
  *
  * 用法：
@@ -10,6 +10,7 @@
  *      node tools/shell-probe.mjs --flow=full       整屏截图→标注台
  *      node tools/shell-probe.mjs --flow=ocr        取字：整屏→离线 OCR 出中文（最多等 90 秒）
  *      node tools/shell-probe.mjs --flow=settings   设置页（含显示器清单）
+ *      node tools/shell-probe.mjs --flow=lang       界面中英切换：设置里选 English 保存 → 顶栏与导航换英文 → 再选回中文
  *      node tools/shell-probe.mjs --flow=quick      快捷浮窗按钮 → quick 窗口真的建起来
  *      node tools/shell-probe.mjs --flow=record     录屏：框选→录 4 秒→停止→出成片
  *      node tools/shell-probe.mjs --flow=pin        标注台钉图 → 桌面贴图窗口
@@ -226,6 +227,25 @@ if (flow === 'settings') {
   console.log('HAS_DISPLAY_SECTION', await page.evaluate(() => document.body.innerText.includes('显示器')));
 }
 
+if (flow === 'lang') {
+  await page.getByRole('button', { name: '设置' }).first().click();
+  await page.waitForTimeout(1200);
+  await page.getByTestId('settings-lang').selectOption('en');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await page.waitForTimeout(1500);
+  const head = await page.locator('h1').first().innerText();
+  const rail = await page.getByRole('button').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('aria-label')).filter(Boolean).slice(0, 6),
+  );
+  console.log('LANG_EN_HEAD', JSON.stringify(head));
+  console.log('LANG_EN_RAIL', JSON.stringify(rail));
+  await snap('LANG_EN', page, 900);
+  await page.getByTestId('settings-lang').selectOption('zh');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await page.waitForTimeout(1500);
+  console.log('LANG_ZH_HEAD', JSON.stringify(await page.locator('h1').first().innerText()));
+  await snap('LANG_ZH', page, 600);
+}
 if (flow === 'quick') {
   await page.getByRole('button', { name: '快捷浮窗' }).first().click();
   // 新窗口要先建 WebView 再导航，2 秒时还停在过渡页；给足 6 秒再查。

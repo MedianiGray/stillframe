@@ -7,6 +7,7 @@
 - **真 bug**：`CaptureWorkspace` 里把 `const lang = useLang()` 写在了几个按 `stage` 早返回之后，打开任一模块面板时 hook 数量从 N 变成 N+1，React 直接抛 #300（Rendered more/fewer hooks），`<body>` 变空白——译屏、取字、录屏、贴图全都进不去。E2E「译屏链路」30 秒找不到「识别并翻译」就是这个原因，不是内存慢。修法是把 `useLang()` 提到组件顶部与其他 hook 同排。
 - 新增 `tests/i18n.test.ts`（4 条）：英文键与中文键一一对应且非空、五个模式两语字段齐全且 `keys` 长度 3、中文标题保持旧写法（防翻译污染源文案）、`setLang` 后 `t()` 与 `MODE_LABEL` 立刻跟着变。
 - 新增 E2E「界面语言：切成英文后导航与页面标题跟着换，设置里能选回来」：`addInitScript` 预置 `{lang:'en'}` → 断言 `Capture · Snap` 标题与 `Snap`/`Library` 两个 `aria-label` → 进设置断言 `<h1>Settings</h1>` → 下拉选回中文并**点保存** → 断言 `<h1>设置</h1>`（顺带把「改草稿要保存才生效」这条真实交互路径写进用例）。
+- 桌面壳真机复核：`tools/shell-probe.mjs --flow=lang` 新增一条流程（设置里选 English 保存 → 顶栏 `Settings` / `OCR, translation and export`、左侧导航 `Snap/Scroll/Record/OCR/Translate/Library`、图库与设置 aria-label 全换英文 → 再选回中文保存 → `设置`），真机跑通；证据图 `验收截图\13-界面英文.png`（右侧 `界面 / INTERFACE` 段与「面板内部仍中文」的说明同时在画面里）。壳重建 `BUILD_EXIT=0` / 26.86s（首次因旧实例占着 exe 报 `os error 5`，杀掉后正常）。
 - 验收：tsc 0 错；单测 **88 条（12 文件）全绿**（新增 i18n 4 条）；E2E 整轮 **10/10（1.1 分钟）**；vite build 30.97s（`main-DOYNdowi.js` 318.23 kB / gzip 105.41 kB）；`sync-android-assets.ps1` 同步 13 文件 11.5 MB，`android-precheck.mjs` 全绿。
 ## v0.4 第三十二批：深色底上的半透明提示字全部换实心（对比度第二刀）（2026-11-29）
 
