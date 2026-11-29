@@ -52,9 +52,10 @@ test('取字链路：打开图片后本地识别出中文', async ({ page }) => 
   await openSample(page, '取字', '捕捉台 · 取字');
 
   // 取字面板进来自动跑一次识别；离线语言包随站点分发，不需要外网
+  // 低内存机器上 OCR 冷启会被挤到几十秒（同一台机器单跑 10s、整轮套件里曾超 75s），给宽一点
   const output = page.locator('textarea').first();
   await expect(output).toBeVisible({ timeout: 30_000 });
-  await expect(output).toHaveValue(/校园网络维护记录|实训室/, { timeout: 75_000 });
+  await expect(output).toHaveValue(/校园网络维护记录|实训室/, { timeout: 120_000 });
 });
 
 test('贴图链路：标注台把成图钉到桌面上', async ({ page }) => {
@@ -166,6 +167,8 @@ test('粘贴链路：Ctrl+V 把剪贴板里的图接进标注台', async ({ page
 });
 
 test('译屏链路：换接口重译后，两侧滚动位置按比例保住', async ({ page }) => {
+  // 这条要跑两次 OCR + 两次接口，整轮套件里本机内存紧，单独给宽一点的预算
+  test.setTimeout(180_000);
   // 译文用假接口造长文本才撑得出滚动条；接口地址走路由拦截，不出网
   const MOCK = 'https://mock-translate.test/v1';
   const LONG = Array.from({ length: 40 }, (_, i) => `第 ${i + 1} 行译文：实训室机柜端口与网段说明。`).join('\n');

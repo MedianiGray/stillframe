@@ -2,10 +2,10 @@
 
 ## v0.4 第三十批：补 NOTICE，把许可与商标说清楚（2026-11-29）
 
-- 新增 `NOTICE.md`：前端（React / lucide-react / tesseract.js / Tesseract WASM 核心 / tessdata_fast 语言包）、桌面壳（Tauri 与三个插件、xcap、windows-rs、serde、png、base64）逐项列许可；写明传递依赖按各自 LICENSE 分发、可从句两份锁文件生成完整清单。
-- 单独一节说明「不随包分发的东西」：FFmpeg 不塞包（160MB 全量构建，按查找链外部提供，遵守其 LGPL/GPL）、WebView2 属系统组件。
+- 新增 `NOTICE.md`：前端（React / lucide-react / tesseract.js / Tesseract WASM 核心 / tessdata_fast 语言包）、桌面壳（Tauri 与三个插件、xcap、windows-rs、serde、png、base64）逐项列许可；写明传递依赖按各自 LICENSE 分发、可从句两份锁文件生成完整清单。- 单独一节说明「不随包分发的东西」：FFmpeg 不塞包（160MB 全量构建，按查找链外部提供，遵守其 LGPL/GPL）、WebView2 属系统组件。
 - 单独一节说明商标：名称自有，README 里的 QQ 仅作功能对标说明，与腾讯无关联、无背书、不含其资源。
 - README 许可段补一句指向 `NOTICE.md`。
+- 顺带给 E2E 校时：整轮套件里 OCR 冷启会被内存挤到 75 秒外（同一台机器单跑 10.1s 通过、整轮 1 条失败），取字断言放宽到 120 秒；译屏那条两次 OCR 两次接口，`test.setTimeout(180_000)`。这不是掩盖问题，是把「机器余量 0.8GB 时的慢」和「逻辑坏了」分开。
 
 ## v0.4 第二十九批：译屏重译不再把两侧滚回顶部（并补一条真跑的回归）（2026-11-29）
 
