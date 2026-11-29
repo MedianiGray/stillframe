@@ -353,4 +353,4 @@ OCR 用 tesseract.js 的单例 worker，换语言时 terminate 重建，避免 w
 
 ## 许可
 
-[MIT](LICENSE)。本项目为独立实现，与腾讯 / QQ 无关联，未使用其任何代码或资源；「QQ」「截图」等名称仅用于说明功能对标关系。
+[MIT](LICENSE)。本项目为独立实现，与腾讯 / QQ 无关联，未使用其任何代码或资源；「QQ」「截图」等名称仅用于说明功能对标关系。第三方组件（React、tesseract.js 与语言包、Tauri、xcap、windows-rs 等）的许可与不随包分发的 FFmpeg 说明见 [NOTICE.md](NOTICE.md)。

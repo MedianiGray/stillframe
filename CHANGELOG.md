@@ -1,5 +1,12 @@
 # 变更记录
 
+## v0.4 第三十批：补 NOTICE，把许可与商标说清楚（2026-11-29）
+
+- 新增 `NOTICE.md`：前端（React / lucide-react / tesseract.js / Tesseract WASM 核心 / tessdata_fast 语言包）、桌面壳（Tauri 与三个插件、xcap、windows-rs、serde、png、base64）逐项列许可；写明传递依赖按各自 LICENSE 分发、可从句两份锁文件生成完整清单。
+- 单独一节说明「不随包分发的东西」：FFmpeg 不塞包（160MB 全量构建，按查找链外部提供，遵守其 LGPL/GPL）、WebView2 属系统组件。
+- 单独一节说明商标：名称自有，README 里的 QQ 仅作功能对标说明，与腾讯无关联、无背书、不含其资源。
+- README 许可段补一句指向 `NOTICE.md`。
+
 ## v0.4 第二十九批：译屏重译不再把两侧滚回顶部（并补一条真跑的回归）（2026-11-29）
 
 - 原文/译文两栏里的文本一换，浏览器的重新排版会把 `scrollTop` 冲掉，换接口或换模型重译一次就回到顶部——这是 v0.2 遗留的「未验」项，这次实测确认确实会掉。
