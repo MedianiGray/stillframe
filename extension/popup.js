@@ -98,6 +98,25 @@ function updateSelBox() {
   el.size.textContent = `选区 ${Math.round(r.w)}×${Math.round(r.h)}`;
 }
 
+/**
+ * 把浏览器原始报错翻成一句人话。
+ * captureVisibleTab 抛出来的都是英文，且常见就那几种：内部页面不给截、没拿到 activeTab、
+ * 截太频被限流、标签页正在关闭。原样把 "Either the '<all_urls>'..." 甩给用户，
+ * 只会让人觉得扩展坏了。
+ */
+function explainCaptureError(err) {
+  const msg = String(err?.message || err || '');
+  if (/either the|activeTab|user gesture|invoked by/i.test(msg)) {
+    return '这张页面上拿不到截取权限：从工具栏点图标进来才能截；浏览器内部页面则本身不允许';
+  }
+  if (/cannot access|chrome:\/\/|chrome-extension:\/\/|not allowed/i.test(msg)) {
+    return '浏览器内部页面（设置、扩展、应用商店等）不允许被截图，换普通网页再试';
+  }
+  if (/quota|too many|rate/i.test(msg)) return '截得太频繁了，等一秒再点一次';
+  if (/no tab|closing|no active/i.test(msg)) return '当前标签页正在切换或关闭，稍后再试';
+  return msg;
+}
+
 async function capture() {
   el.capture.disabled = true;
   hint('正在截取…');
@@ -113,7 +132,7 @@ async function capture() {
     setReady(true);
     hint('已截取，可直接复制 / 下载，或在图上拖框裁剪');
   } catch (err) {
-    hint(`截取失败：${err?.message || err}（内部页面、阅读模式或受保护页面不给截）`, 'error');
+    hint(`截取失败：${explainCaptureError(err)}`, 'error');
     setReady(false);
   } finally {
     el.capture.disabled = false;

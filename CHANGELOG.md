@@ -1,5 +1,18 @@
 # 变更记录
 
+## v0.4 第十九批：扩展第一次被真浏览器装上，失败提示从英文堆栈改成人话（2026-11-29）
+
+### 验：扩展在 Chromium 里实装加载
+
+- 此前 `extension/` 补完图标后仍然没人装进过浏览器，「装上能不能用」一直是空的。新增 `tools/extension-check.mjs`：静态查 manifest 结构、四档图标的 PNG 头真实尺寸是否与声明一致、`popup.html` 有无 MV3 禁止的内联脚本/内联事件处理器/远程引用；再用 Chromium `--load-extension` 真装一次。
+- 取扩展 ID 踩了个坑：Playwright 默认带 `--disable-extensions`，扩展虽然装上了但不会写进 `Preferences`（`extensions.settings` 为空），按路径哈希推导也对不上；最后改成从 `chrome://extensions` 的元素 `id` 属性读，拿到 `hpjjljpgnfbdlhppnpimbgocogmlpndh`。
+- 通过项：扩展页打开、标题正确、无 JS 异常、无 CSP 拦截、`chrome.storage.local` 可读写、改「编辑台地址」会落进 storage、没截到图时复制/存图/送编辑台保持禁用。
+
+### 修：截图失败时把 `Either the '<all_urls>' or...` 直接甩给用户
+
+- 程序化打开扩展页拿不到 `activeTab`，`captureVisibleTab` 抛的是英文原文，界面上一整串堆栈状英文。真实用户遇到的是「在设置页/扩展页/PDF 阅读器点图标」「短时间连点被限流」这几种，同样会撞上英文。
+- 加了 `explainCaptureError()`，把四类常见错误翻成人话（拿不到截取权限 / 浏览器内部页面不给截 / 截太频 / 标签页正在切换），其余原样透出。自检脚本同时断言提示里不含英文原话。
+
 ## v0.4 第十八批：安卓壳缺 showSelf、assets 落后一整批前端、网页端 E2E 补跑（2026-11-29）
 
 ### 修：安卓壳截图后回不来

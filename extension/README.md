@@ -33,3 +33,13 @@ Chrome / Edge 都是同一套：
 - 只有 `captureVisibleTab`，所以截的是「你能看到的那一屏」，缩放比例、暗色模式按页面实际呈现来。
 - 剪贴板写入在部分环境会被拒（比如系统剪贴板被别的程序长期占用）；失败时提示改用「存 PNG」。
 - 送编辑台依赖剪贴板这一跳，所以浏览器要求页面有焦点后才允许粘贴——这是浏览器安全策略，不是插件的限制。
+
+## 自检
+
+```powershell
+node tools\extension-check.mjs
+```
+
+两段：静态查 manifest 结构、四档图标的真实尺寸是否与声明一致（读 PNG 头）、`popup.html` 有没有 MV3 明令禁止的内联脚本/内联事件处理器/远程引用；然后用 Chromium 真的 `--load-extension` 装一次，从 `chrome://extensions` 取到扩展 ID，把 popup 当扩展页打开，验证脚本在 MV3 CSP 下能跑、`chrome.storage` 可读写、「改编辑台地址」会落盘、拿不到 `activeTab` 时的失败提示是人话而不是英文堆栈。
+
+注意：程序化打开扩展页拿不到 `activeTab`，`captureVisibleTab` 必定失败——这一条被脚本用来验证错误提示，不代表插件坏了。真正的截取要人从工具栏点图标。
