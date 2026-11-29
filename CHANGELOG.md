@@ -1,5 +1,15 @@
 # 变更记录
 
+## v0.4 第二十一批：安卓壳其实一直在 CI 上真编，别再写「未编译验证」了（2026-11-29）
+
+### 查：连续六次 `assembleDebug` 都是绿的
+
+- 之前文档一直写「本机无 JDK/SDK，安卓壳未编译验证」，而 `ci.yml` 里其实有独立 job（`ubuntu-latest` + JDK 17 + Android SDK 34 + Gradle 8.7）每次推送都跑 `gradle assembleDebug`。逐次查了最近 6 次 CI 的 job 步骤：`51d69ee / ccb2808 / 5bd92e9 / 9ed7436 / 56411de / 98c7c2a` 全部 `Gradle build = success`——包括补了 `showSelf` 的那一笔。所以「能编出 APK」早就成立，只是被 `continue-on-error: true` 遮住，也没人去看 job 明细。
+- 改法：拿掉安卓 `Gradle build` 的 `continue-on-error`（`setup-android` 上游偶发下载失败仍保留），真编不过就该红；同时 `desktop` 的 `cargo check` 也一并改成硬判据（同样连续成功）。
+- 顺手加两段：安卓 job 在 Gradle 之前先跑 `node tools/android-precheck.mjs`（Kotlin 少一个 bridge 方法照样编译通过，编译器抓不到这类静默失效）；Gradle 之后把 `app-debug.apk` 作为 `stillframe-android-debug` 工件上传，保留 14 天——以后想验可以下载真机装。
+- 文档口径同步：`README.md` 构建状态与限制、`android/README.md`「验证到哪一步了」、`UPGRADE-PLAN.md` G11 行（单测 67 条 / 9 文件、CI 五个 job、自检与端到端清单）。
+
+
 ## v0.4 第二十批：插件到编辑台那一跳，第一次真的走通（2026-11-29）
 
 ### 验：截一张真页面 → 框选 → 复制 / 存 PNG / 送编辑台 → 编辑台粘贴

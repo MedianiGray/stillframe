@@ -68,8 +68,7 @@ jobs:
           workspaces: desktop
       - name: cargo check
         run: cargo check --manifest-path desktop/Cargo.toml
-        # 首次会拉取 xcap / tauri，耗时较长；失败时看日志定位依赖版本
-        continue-on-error: true
+        # 首次会拉取 xcap / tauri，耗时较长；连续多次成功，失败即红
 
   recorder:
     name: Recorder pipeline (real ffmpeg encode)
@@ -108,7 +107,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Static precheck (bridge contract / assets / manifest)
+        # 编译器抓不到「前端声明了 bridge 方法、Kotlin 没实现」这类静默失效，这一步专门抓它
+        run: node tools/android-precheck.mjs
       - name: Gradle build
         working-directory: android
         run: gradle assembleDebug --no-daemon
-        continue-on-error: true
+        # 已连续 6 次通过（run 46212673543 等），不再让它失败也放过：
+        # 真编不过就该红，否则「安卓壳能编」永远只是感觉
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: stillframe-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
