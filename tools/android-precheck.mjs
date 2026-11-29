@@ -166,6 +166,78 @@ const gradleWrapperVersion = read(join(androidDir, 'gradle', 'wrapper', 'gradle-
 if (gradleWrapperVersion) ok(`Gradle wrapper ${gradleWrapperVersion}（README 里写的也是这个版本）`);
 else bad('gradle-wrapper.properties 里读不到 Gradle 版本', '');
 
+// ---- 6. Kotlin 引用一致性（编译器才能发现的那类，先静态拦一道） ----------------
+// 由来：`capture` 那条流水线从没真编译过，于是 `RESULT_OK` 少写 `Activity.` 前缀、
+// `PinOverlay` 拿 `Activity` 类型的引用去调 `MainActivity` 上的方法，都得等真编译才炸。
+// 这里用两条粗规则把它们提前拦下来（宁可误报一次，也不想再让 CI 红一次）：
+//   (a) 代码里裸用 `RESULT_OK / RESULT_CANCELED / RESULT_FIRST_USER`（Kotlin 不认顶层常量）；
+//   (b) 用「构造参数 / 属性」的接收者去调另一个类的方法。
+console.log('\n[6] Kotlin 引用一致性');
+const kotlinPkgDir = join(kotlinDir, 'app', 'stillframe', 'android');
+const ktSources = readdirSync(kotlinPkgDir)
+  .filter((f) => f.endsWith('.kt'))
+  .map((f) => ({ file: f, cls: f.replace(/\.kt$/, ''), text: read(join(kotlinPkgDir, f)) }));
+
+// (a) 裸用 Activity 常量。注意 `MainActivity` 继承 `AppCompatActivity`，Java 父类的静态成员
+// 在子类作用域里可见，裸写 `RESULT_OK` 能过编译——所以继承 Activity 系的行要放过。
+const bareConst = [];
+const okNames = ['RESULT_OK', 'RESULT_CANCELED', 'RESULT_FIRST_USER'];
+for (const src of ktSources) {
+  const superName = src.text.match(/\bclass\s+\w+\s*(?:\([^)]*\))?\s*:\s*(\w+)/)?.[1] ?? '';
+  const extendsActivity = /Activity$/.test(superName);
+  if (extendsActivity) continue;
+  const lines = src.text.split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    const code = line.replace(/\/\/.*$/, '').replace(/\/\*.*\*\//g, '');
+    for (const name of okNames) {
+      const re = new RegExp(`(?<!Activity\\.)\\b${name}\\b`, 'g');
+      if (re.test(code)) bareConst.push(`${src.file}:${idx + 1} ${name}`);
+    }
+  });
+}
+if (bareConst.length) {
+  bad('裸用 Activity 常量', bareConst.join('; ') + '（这个类不继承 Activity，要写 Activity.RESULT_OK）');
+} else {
+  ok('没有裸用 RESULT_OK / RESULT_CANCELED（继承 Activity 的类按 Kotlin 规则放过）');
+}
+
+// (b) 跨类调用：收集「方法 → 可能归属的类」与「接收者 → 声明类型」
+const projectClasses = new Set(ktSources.map((s) => s.cls));
+const owners = new Map(); // 方法名 -> Set(归属类)
+for (const src of ktSources) {
+  for (const m of src.text.matchAll(/\bfun\s+(\w+)\s*\(/g)) {
+    if (!owners.has(m[1])) owners.set(m[1], new Set());
+    owners.get(m[1]).add(src.cls);
+  }
+}
+const crossClass = new Set();
+// 这些框架类型上绝对不会有仓内自定义方法；拿它们当接收者去调自定义方法，就是「类型写窄了」
+const frameworkReceivers = new Set(['Activity', 'Context']);
+for (const src of ktSources) {
+  // 接收者类型：`private val a: T` / `val a: T` 这类属性
+  const scope = new Map();
+  for (const m of src.text.matchAll(/\b(?:private\s+)?(?:val|var)\s+(\w+)\s*:\s*(\w+)\??/g)) {
+    scope.set(m[1], m[2]);
+  }
+  for (const call of src.text.matchAll(/\b(\w+)\.(\w+)\s*\(/g)) {
+    const [, recv, method] = call;
+    const recvType = scope.get(recv);
+    const methodOwners = owners.get(method);
+    if (!recvType || !methodOwners) continue;
+    // 同名方法在本类或接收者类型上也有声明，就是正常调用
+    if (methodOwners.has(recvType) || methodOwners.has(src.cls)) continue;
+    const isProjectType = projectClasses.has(recvType);
+    const isNarrowedFramework = frameworkReceivers.has(recvType);
+    if (!isProjectType && !isNarrowedFramework) continue;
+    crossClass.add(`${src.file}: ${recv}(${recvType}).${method}() → 只声明在 ${[...methodOwners].join('/')}`);
+  }
+}
+if (crossClass.size) {
+  bad('跨类调用可疑', [...crossClass].join('; ') + '（接收者类型上没有这个方法，Kotlin 会报 Unresolved reference）');
+} else {
+  ok(`${owners.size} 个方法归属与接收者类型一致`);
+}
+
 // ---- 结论 -----------------------------------------------------------------------
 console.log('');
 if (notes.length) console.log(`提示 ${notes.length} 条（不阻塞）：\n  - ${notes.join('\n  - ')}\n`);
