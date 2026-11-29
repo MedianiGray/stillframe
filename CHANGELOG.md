@@ -6,6 +6,8 @@
 - 但代码里 11 处把 `muted` 又叠了透明度当「更弱的提示」：`text-muted/50` 实际只有 **2.45:1**、`/60` 3.06:1、`/70` 3.77:1，全部不达 4.5:1。涉及标注台操作提示、贴图缩放百分比、左侧竖排文字、取字面板标签、长图重叠像素、捕捉台提示等。
 - 统一改成实心 `text-muted`，层级只靠字号与字重区分，不再靠把颜色往底色调。视觉上更清楚，颜色语义也更简单。
 - 新增 `tests/contrast.test.ts`（4 条）：从 `tailwind.config.js` 解析色值（防色值被悄悄改），逐底色算 WCAG 比值必须 ≥4.5；把「`muted/50` 只有 2.45:1」写死在断言里作为禁用理由；再扫 `src/**/*.tsx` 不许出现 `text-muted/50|60|70`。定向跑 4/4、全量 **84 条（11 文件）全绿**，tsc 0 错，vite build 8.06s；安卓 assets 已同步，`android-precheck` 全绿。
+- 桌面壳重建（`--features custom-protocol`，**10m38s**，`BUILD_EXIT=0`）后真机复验：`shell-selfcheck` **11/11**（`app_info 0.4.0`、`ffmpeg_status` 走 PATH 命中、`capture_screen` 594945 B、`capture_window` 269860 B、`write_shot` 落 `Pictures\Stillframe`）；`shell-probe --flow=snap` 完整跑通（遮罩 1536×864 → 选区 960×497 RGB(12,12,12) → 标注台「截图 960 × 497」，标注台底部已出现「拖动标注可微调 · 方向键 1px / Shift 10px · Del 删除」新文案）；`--flow=ocr` 也能进出取字面板，框的是纯色桌面所以识别 0 字符，属预期。
+- 途中遇到一次假红：同一只 exe 在系统只剩 **583 MB** 可用时自检只过 5/11，`ffmpeg_status`/`capture_frame`/`list_windows` 全是 `TIMEOUT 8s`；清掉残留 WebView2 进程、重开壳（可用 1096 MB）后同一命令 **11/11**。说明自检超时对内存敏感，不是代码坏了——这条记在下面，下次别被骗。
 
 ## v0.4 第三十一批：键盘焦点看得见（无障碍第一刀）（2026-11-29）
 
