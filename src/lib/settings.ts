@@ -12,6 +12,8 @@ export interface Settings {
   jpegQuality: number;
   autoSaveEnabled: boolean;
   showHintOnStart: boolean;
+  /** 界面语言：zh 中文（默认）/ en 英文；目前覆盖界面骨架，面板内部细节仍是中文 */
+  lang: 'zh' | 'en';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   jpegQuality: 0.92,
   autoSaveEnabled: false,
   showHintOnStart: true,
+  lang: 'zh',
 };
 
 const KEY = 'stillframe.settings.v1';

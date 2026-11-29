@@ -1,5 +1,13 @@
 # 变更记录
 
+## v0.4 第三十三批：界面中英双语骨架（并揪出切面板整屏崩的真 bug）（2026-11-29）
+- 新增 `src/lib/i18n.ts`：`Lang`（zh/en）、极简 store（`getLang/setLang/subscribeLang/useLang`，`useState` + 订阅，不引第三方库）、扁平字典 `ZH/EN`、模式文案 `MODE_ZH/MODE_EN`（每个模式的 `heading/subtitle/title/tagline/detail/keys[3]`）、`t(key, lang?)` 与 `modeText(mode, lang?)`。中文文案与旧版逐字一致，切回中文不会变味。
+- 覆盖面是「界面骨架」：顶栏标题（`捕捉台 · 截图/长图/录屏/取字/译屏`、`图库`、`设置`）、左侧导航的标签与悬停提示、待机页五个模式卡（标题/一句话/一段说明/三条快捷键）、热键失效告警里夹的模式名。面板内部的按钮、提示、空态仍是中文——设置页与 README 里都写明了这条边界，不做「看起来全英文、点进去一半中文」的假 bilingual。
+- 设置面板新增「界面 / Interface」段与「界面语言 / Language」下拉（`data-testid="settings-lang"`），走原有草稿 + 保存流程，`settings.lang` 落到 `stillframe.settings.v1`；`DEFAULT_SETTINGS.lang='zh'`，老配置缺字段由 `{...DEFAULT, ...parsed}` 自动补上，升级不会突然变英文。
+- **真 bug**：`CaptureWorkspace` 里把 `const lang = useLang()` 写在了几个按 `stage` 早返回之后，打开任一模块面板时 hook 数量从 N 变成 N+1，React 直接抛 #300（Rendered more/fewer hooks），`<body>` 变空白——译屏、取字、录屏、贴图全都进不去。E2E「译屏链路」30 秒找不到「识别并翻译」就是这个原因，不是内存慢。修法是把 `useLang()` 提到组件顶部与其他 hook 同排。
+- 新增 `tests/i18n.test.ts`（4 条）：英文键与中文键一一对应且非空、五个模式两语字段齐全且 `keys` 长度 3、中文标题保持旧写法（防翻译污染源文案）、`setLang` 后 `t()` 与 `MODE_LABEL` 立刻跟着变。
+- 新增 E2E「界面语言：切成英文后导航与页面标题跟着换，设置里能选回来」：`addInitScript` 预置 `{lang:'en'}` → 断言 `Capture · Snap` 标题与 `Snap`/`Library` 两个 `aria-label` → 进设置断言 `<h1>Settings</h1>` → 下拉选回中文并**点保存** → 断言 `<h1>设置</h1>`（顺带把「改草稿要保存才生效」这条真实交互路径写进用例）。
+- 验收：tsc 0 错；单测 **88 条（12 文件）全绿**（新增 i18n 4 条）；E2E 整轮 **10/10（1.1 分钟）**；vite build 30.97s（`main-DOYNdowi.js` 318.23 kB / gzip 105.41 kB）；`sync-android-assets.ps1` 同步 13 文件 11.5 MB，`android-precheck.mjs` 全绿。
 ## v0.4 第三十二批：深色底上的半透明提示字全部换实心（对比度第二刀）（2026-11-29）
 
 - 量了调色板：`paper` 在 ink-950/900/850 上是 15.5–16.5:1，`muted` 6.3–6.7:1，`amber` 8.3–8.8:1，`signal-warn` 5.6–5.9:1，全部过 AA。

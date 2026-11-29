@@ -239,8 +239,7 @@ test('译屏链路：换接口重译后，两侧滚动位置按比例保住', as
   }
 });
 
-test('键盘可达：模式卡能聚焦、焦点环看得见、Enter 能切模式', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+test('键盘可达：模式卡能聚焦、焦点环看得见、Enter 能切模式', async ({ page }) => {  await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: '捕捉台 · 截图' })).toBeVisible();
 
   // 用 Tab 走到「译屏」那张模式卡：鼠标点得动，键盘也得走得动
@@ -255,4 +254,24 @@ test('键盘可达：模式卡能聚焦、焦点环看得见、Enter 能切模�
 
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: '捕捉台 · 译屏' })).toBeVisible();
+});
+
+test('界面语言：切成英文后导航与页面标题跟着换，设置里能选回来', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('stillframe.settings.v1', JSON.stringify({ lang: 'en' }));
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+  await expect(page.getByRole('heading', { name: 'Capture · Snap' })).toBeVisible();
+  // 侧栏按钮的 aria-label 也要换：只看标题等于只改了半截
+  await expect(page.getByRole('button', { name: 'Snap', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Library', exact: true })).toBeVisible();
+
+  // 切到设置，语言下拉要能看见并选回中文
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+  await page.getByTestId('settings-lang').selectOption('zh');
+  // 设置面板是「改草稿、点保存才生效」，语言也走同一条路径
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '设置', level: 1 })).toBeVisible();
 });

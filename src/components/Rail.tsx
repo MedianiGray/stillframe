@@ -9,6 +9,7 @@ import {
   Video,
 } from 'lucide-react';
 import type { ToolMode, ViewId } from '../lib/types';
+import { MODE_HINT, MODE_LABEL, t, useLang } from '../lib/i18n';
 
 interface RailProps {
   view: ViewId;
@@ -20,15 +21,16 @@ interface RailProps {
   onQuick?: () => void;
 }
 
-const MODES: Array<{ id: ToolMode; label: string; hint: string; icon: typeof Crop }> = [
-  { id: 'snap', label: '截图', hint: '区域截图与标注', icon: Crop },
-  { id: 'scroll', label: '长图', hint: '滚动拼接长截图', icon: ScrollText },
-  { id: 'record', label: '录屏', hint: '区域录制与声音', icon: Video },
-  { id: 'ocr', label: '取字', hint: '识别画面文字', icon: ScanText },
-  { id: 'translate', label: '译屏', hint: '取字后翻译', icon: Languages },
+const MODES: Array<{ id: ToolMode; icon: typeof Crop }> = [
+  { id: 'snap', icon: Crop },
+  { id: 'scroll', icon: ScrollText },
+  { id: 'record', icon: Video },
+  { id: 'ocr', icon: ScanText },
+  { id: 'translate', icon: Languages },
 ];
 
 export function Rail({ view, mode, onMode, onView, busy, onQuick }: RailProps) {
+  const lang = useLang();
   return (
     <aside className="flex w-[56px] shrink-0 flex-col items-center border-r border-ink-600/50 bg-ink-900 py-3">
       <div className="mb-4 flex h-9 w-9 items-center justify-center border border-amber/40 bg-amber/10">
@@ -36,12 +38,12 @@ export function Rail({ view, mode, onMode, onView, busy, onQuick }: RailProps) {
       </div>
 
       <nav className="flex flex-col items-center gap-1">
-        {MODES.map(({ id, label, hint, icon: Icon }) => (
+        {MODES.map(({ id, icon: Icon }) => (
           <button
             key={id}
             type="button"
-            title={`${label} · ${hint}`}
-            aria-label={label}
+            title={`${t(MODE_LABEL[id], lang)} · ${t(MODE_HINT[id], lang)}`}
+            aria-label={t(MODE_LABEL[id], lang)}
             disabled={busy}
             className={`rail-btn ${view === 'capture' && mode === id ? 'rail-btn-active' : ''} disabled:opacity-40`}
             onClick={() => {
@@ -59,8 +61,8 @@ export function Rail({ view, mode, onMode, onView, busy, onQuick }: RailProps) {
       <div className="flex flex-col items-center gap-1">
         <button
           type="button"
-          title="图库"
-          aria-label="图库"
+          title={t('library', lang)}
+          aria-label={t('library', lang)}
           className={`rail-btn ${view === 'library' ? 'rail-btn-active' : ''}`}
           onClick={() => onView('library')}
         >
@@ -69,8 +71,8 @@ export function Rail({ view, mode, onMode, onView, busy, onQuick }: RailProps) {
         {onQuick ? (
           <button
             type="button"
-            title="快捷浮窗 · 底部动作条（Ctrl+Alt+Q）"
-            aria-label="快捷浮窗"
+            title={t('quickTip', lang)}
+            aria-label={t('quick', lang)}
             className="rail-btn"
             onClick={onQuick}
           >
@@ -79,8 +81,8 @@ export function Rail({ view, mode, onMode, onView, busy, onQuick }: RailProps) {
         ) : null}
         <button
           type="button"
-          title="设置"
-          aria-label="设置"
+          title={t('settings', lang)}
+          aria-label={t('settings', lang)}
           className={`rail-btn ${view === 'settings' ? 'rail-btn-active' : ''}`}
           onClick={() => onView('settings')}
         >

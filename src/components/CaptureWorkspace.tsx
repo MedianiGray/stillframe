@@ -23,6 +23,7 @@ import { ScrollPanel } from './panels/ScrollPanel';
 import { RecordPanel } from './panels/RecordPanel';
 import { OcrPanel } from './panels/OcrPanel';
 import { TranslatePanel } from './panels/TranslatePanel';
+import { modeText, useLang } from '../lib/i18n';
 
 interface WorkspaceProps {
   mode: ToolMode;
@@ -46,50 +47,12 @@ type State =
   | { kind: 'ocr'; image: HTMLCanvasElement }
   | { kind: 'translate'; image: HTMLCanvasElement };
 
-const MODE_META: Record<
-  ToolMode,
-  { title: string; tagline: string; detail: string; keys: string[]; icon: typeof Crop; accent: string }
-> = {
-  snap: {
-    title: '区域截图',
-    tagline: '框一块屏幕，立刻落笔标注',
-    detail: '冻结当前画面后自由框选，随后进入标注台：矩形、椭圆、箭头、画刷、马赛克、文字、序号笔，配 12 色 QQ 原值色板、三档线宽与 12 款滤镜，一次成图。',
-    keys: ['框选时带 8 倍放大镜与色号', '工具栏顺序对齐 QQ 截图', '导出 PNG / JPEG 并可复制到剪贴板'],
-    icon: Crop,
-    accent: 'Ctrl + Alt + S',
-  },
-  scroll: {
-    title: '滚动长图',
-    tagline: '一边滚，一边把画面缝起来',
-    detail: '锁定一个区域后，你在目标窗口里滚动内容，每滚一屏点一次追加，程序自动寻找重叠行并拼接成整页长图；纵向、横向都成立。',
-    keys: ['按行特征自动对重叠', '可手动指定重叠像素', '拼接结果可继续标注导出'],
-    icon: ScrollText,
-    accent: 'Ctrl + Alt + C',
-  },
-  record: {
-    title: '区域录屏',
-    tagline: '只录你要的那一块',
-    detail: '框定区域后按帧裁切录制，可同时收录系统声音与麦克风；录制中用 QQ 录屏条那六件套边讲边画，标注会合进成片。',
-    keys: ['区域裁切录制', '系统声 + 麦克风混音', '录制中可标注、可激光笔'],
-    icon: Video,
-    accent: 'Ctrl + Alt + R',
-  },
-  ocr: {
-    title: '提取文字',
-    tagline: '画面里的字，直接变成可选文本',
-    detail: '对框选区域做本地文字识别，中英混排自动分段，结果可复制、可存进图库备注。',
-    keys: ['本地识别，不上传图片', '中英混排', '识别结果可二次编辑'],
-    icon: ScanText,
-    accent: 'Ctrl + Alt + O',
-  },
-  translate: {
-    title: '屏幕翻译',
-    tagline: '取字之后顺手译成你的语言',
-    detail: '先识别画面文字，再调用你配置的翻译接口输出译文，原文与译文左右对照。',
-    keys: ['支持 OpenAI 兼容 / DeepL / LibreTranslate', '原文译文对照', '可复制译文'],
-    icon: Languages,
-    accent: 'Ctrl + Alt + F',
-  },
+const MODE_META: Record<ToolMode, { icon: typeof Crop; accent: string }> = {
+  snap: { icon: Crop, accent: 'Ctrl + Alt + S' },
+  scroll: { icon: ScrollText, accent: 'Ctrl + Alt + C' },
+  record: { icon: Video, accent: 'Ctrl + Alt + R' },
+  ocr: { icon: ScanText, accent: 'Ctrl + Alt + O' },
+  translate: { icon: Languages, accent: 'Ctrl + Alt + F' },
 };
 
 export function CaptureWorkspace({
@@ -103,6 +66,7 @@ export function CaptureWorkspace({
   autoStart,
 }: WorkspaceProps) {
   const toast = useToast();
+  const lang = useLang();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [loading, setLoading] = useState(false);
   const [delay, setDelay] = useState<0 | 3 | 5>(0);
@@ -516,6 +480,8 @@ export function CaptureWorkspace({
   const meta = MODE_META[mode];
   const Icon = meta.icon;
   const host = hostKind();
+  // 文案走 i18n：中文默认与旧版逐字一致（E2E 的标题断言不吃影响），英文只覆盖这层骨架
+  const text = modeText(mode, lang);
 
   return (
     <div
@@ -562,17 +528,17 @@ export function CaptureWorkspace({
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-baseline gap-3">
-                <h2 className="text-[26px] font-semibold tracking-tight text-paper">{meta.title}</h2>
+                <h2 className="text-[26px] font-semibold tracking-tight text-paper">{text.title}</h2>
                 <span className="font-mono text-[11px] text-muted">{meta.accent}</span>
               </div>
-              <p className="mt-1 text-[13px] text-paper/70">{meta.tagline}</p>
+              <p className="mt-1 text-[13px] text-paper/70">{text.tagline}</p>
             </div>
           </div>
 
-          <p className="mt-5 max-w-[640px] text-[13px] leading-6 text-paper/75">{meta.detail}</p>
+          <p className="mt-5 max-w-[640px] text-[13px] leading-6 text-paper/75">{text.detail}</p>
 
           <ul className="mt-4 flex flex-wrap gap-1.5">
-            {meta.keys.map((key) => (
+            {text.keys.map((key) => (
               <li key={key} className="flex min-w-0 flex-1 basis-[220px] items-start gap-2 break-words border border-ink-600/60 bg-ink-850 px-2.5 py-2 text-[11.5px] leading-5 text-muted">
                 <span className="mt-2 h-1 w-1 shrink-0 bg-amber/70" />
                 {key}
@@ -682,7 +648,7 @@ export function CaptureWorkspace({
                   onClick={() => onMode(key)}
                 >
                   <ItemIcon size={15} className={key === mode ? 'text-amber' : 'text-muted'} />
-                  <span className="text-[12px] text-paper/85">{item.title}</span>
+                  <span className="text-[12px] text-paper/85">{modeText(key, lang).title}</span>
                   <span className="font-mono text-[9.5px] tracking-wider text-muted">{item.accent}</span>
                 </button>
               );

@@ -190,6 +190,27 @@ export function SettingsView({ settings, onSave }: SettingsViewProps) {
         </section>
 
         <section className="panel p-4">
+          <span className="label">界面 / Interface</span>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-[11px] text-muted">界面语言 / Language</span>
+              <select
+                className="field mt-1"
+                data-testid="settings-lang"
+                value={draft.lang}
+                onChange={(event) => patch('lang', event.target.value as 'zh' | 'en')}
+              >
+                <option value="zh">中文</option>
+                <option value="en">English</option>
+              </select>
+              <span className="mt-1 block text-[11px] leading-5 text-muted">
+                英文目前覆盖导航、页面标题与五个模式的说明；面板内部的按钮与提示仍是中文。
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section className="panel p-4">
           <span className="label">导出与自动保存</span>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="block">

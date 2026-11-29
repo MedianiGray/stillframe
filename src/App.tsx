@@ -12,36 +12,27 @@ import { QQ_TEXT } from './lib/qqspec';
 import { useToast } from './components/Toasts';
 import type { Settings } from './lib/settings';
 import type { ToolMode, ViewId } from './lib/types';
+import { MODE_LABEL as MODE_KEY, modeText, setLang, t, useLang } from './lib/i18n';
 
 const PIN_LIMIT = 20;
 
-/** 热键没抢到时用中文点名，别让用户面对一个裸模式名。 */
-const MODE_LABEL: Record<string, string> = {
-  snap: '截图',
-  record: '录屏',
-  scroll: '长图',
-  ocr: '取字',
-  translate: '译屏',
-  quick: '快捷浮窗',
-};
+/** 热键没抢到时用当前语言点名，别让用户面对一个裸模式名。 */
+const modeLabel = (mode: string, lang: 'zh' | 'en'): string =>
+  mode in MODE_KEY ? t(MODE_KEY[mode as keyof typeof MODE_KEY], lang) : mode;
 
 interface HotkeyIssue {
   mode: string;
   keys: string;
 }
 
-const TITLES: Record<ToolMode, { title: string; subtitle: string }> = {
-  snap: { title: '捕捉台 · 截图', subtitle: '框选、标注、导出一步到位' },
-  scroll: { title: '捕捉台 · 长图', subtitle: '滚动采集后自动拼接' },
-  record: { title: '捕捉台 · 录屏', subtitle: '区域裁切录制' },
-  ocr: { title: '捕捉台 · 取字', subtitle: '本地 OCR' },
-  translate: { title: '捕捉台 · 译屏', subtitle: '识别后翻译' },
+const TITLES = (mode: ToolMode, lang: 'zh' | 'en') => {
+  const text = modeText(mode, lang);
+  return { title: text.heading, subtitle: text.subtitle };
 };
 
 export default function App() {
   const toast = useToast();
-  const [view, setView] = useState<ViewId>('capture');
-  const [mode, setMode] = useState<ToolMode>('snap');
+  const [view, setView] = useState<ViewId>('capture');  const [mode, setMode] = useState<ToolMode>('snap');
   const [settings, setSettings] = useState<Settings>(() => loadSettings());
   const [pins, setPins] = useState<PinItem[]>([]);
   const [libraryKey, setLibraryKey] = useState(0);
@@ -50,6 +41,12 @@ export default function App() {
   const [hotkeyIssues, setHotkeyIssues] = useState<HotkeyIssue[]>([]);
   // 主键被占、壳自己改走备用键（Ctrl+Shift+X）时，把「现在按哪个」说清楚。
   const [hotkeyRemaps, setHotkeyRemaps] = useState<HotkeyIssue[]>([]);
+  const lang = useLang();
+
+  // 界面语言跟着设置走：设置面板切了之后，订阅 i18n 的组件一起重渲染
+  useEffect(() => {
+    setLang(settings.lang);
+  }, [settings.lang]);
 
   const bumpLibrary = () => setLibraryKey((n) => n + 1);
 
@@ -124,10 +121,10 @@ export default function App() {
 
   const header =
     view === 'capture'
-      ? TITLES[mode]
+      ? TITLES(mode, lang)
       : view === 'library'
-        ? { title: '图库', subtitle: '本机存下的捕捉记录' }
-        : { title: '设置', subtitle: '识别、翻译与导出' };
+        ? { title: t('libraryTitle', lang), subtitle: t('librarySubtitle', lang) }
+        : { title: t('settingsTitle', lang), subtitle: t('settingsSubtitle', lang) };
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-ink-950">
@@ -149,7 +146,7 @@ export default function App() {
             <span className="truncate">
               主键被其他程序占着，已自动改用备用键位：
               {hotkeyRemaps
-                .map((item) => `${MODE_LABEL[item.mode] ?? item.mode} ${item.keys}`)
+                .map((item) => `${modeLabel(item.mode, lang)} ${item.keys}`)
                 .join('、')}
               ，按这组就能直接开拍
             </span>
@@ -170,7 +167,7 @@ export default function App() {
             <span className="truncate">
               这些快捷键连备用键位都被占用了：
               {hotkeyIssues
-                .map((item) => `${MODE_LABEL[item.mode] ?? item.mode} ${item.keys}`)
+                .map((item) => `${modeLabel(item.mode, lang)} ${item.keys}`)
                 .join('、')}
               。从左侧模式卡或快捷浮窗进入
             </span>
