@@ -18,7 +18,14 @@
 
 ### 验：真绿了
 
-- run `46214752132`（commit `39a3e0c`）五个 job 全绿。安卓 job 里 `Gradle build = success`（此时已无 `continue-on-error`）、`Upload APK = success`；把工件拉下来解开，`app-debug.apk` **13,422,770 字节**，可见 `assets/www` 那 11.5 MB 前端确实被打进去了，不是空壳。
+- run `46214752132`（commit `39a3e0c`）：安卓 job 的 `Gradle build = success`（此时已无 `continue-on-error`）、`Upload APK = success`。把工件拉下来解开，`app-debug.apk` **13,422,770 字节**；再读包内条目，`assets/www/` 下正好 13 个文件、`main-CWoczTPe.js` 与当前 dist 同名——前端确实被打进去了，不是空壳。
+- run `46217090883`（commit `4f67663`）：五个 job 全部硬判据、全部 success，含 Linux 上的 `cargo check`。至此「CI 绿」这个词才有意义。
+
+### 防复发：`tools/ci-audit.mjs`
+
+- 光靠人记性不行，所以加了个审计器：扫 `.github/workflows/*.yml`，把「挂了 `continue-on-error` 却没人写理由」的步列出来；`--strict` 下直接退 1。
+- 豁免必须写在步里（`# ci-audit: allow 理由`）。现在仓库里只剩一步豁免：`android-actions/setup-android@v3`（上游下载 SDK 偶发失败，真判据在它下面的 `assembleDebug`）。
+- 已接进 CI 的 `web` job，作为独立一步跑；也做过反证：临时造一个「偷偷挂遮蔽」的 workflow，`--strict` 立刻 `strict_exit=1` 并把那一步标成 `[未声明]`。
 
 ### 记：教训
 

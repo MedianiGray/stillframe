@@ -16,6 +16,10 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: CI mask audit
+        # 防止有人再给判据步骤挂 continue-on-error：一旦挂了，失败会被记成 success，
+        # 整条 CI 就成了摆设。豁免必须在步里写 `# ci-audit: allow 理由`。
+        run: node tools/ci-audit.mjs --strict
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -105,6 +109,7 @@ jobs:
           java-version: 17
       - uses: android-actions/setup-android@v3
         # 上游偶发下载 SDK 失败，不让它拖垮整条 CI；下面的 assembleDebug 才是判据
+        # ci-audit: allow 只遮蔽工具链下载，真编译判据在下一步
         continue-on-error: true
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -115,8 +120,8 @@ jobs:
       - name: Gradle build
         working-directory: android
         run: gradle assembleDebug --no-daemon
-        # 已连续 6 次通过（run 46212673543 等），不再让它失败也放过：
-        # 真编不过就该红，否则「安卓壳能编」永远只是感觉
+        # 硬判据。此前挂过 continue-on-error，于是 4 个 Kotlin 编译错误连续多次被记成 success，
+        # 文档还写着「连续 6 次成功」——摘掉后立刻红，修完才真绿（run 46214752132 / 46217090883）
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
