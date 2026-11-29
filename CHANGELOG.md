@@ -1,5 +1,11 @@
 # 变更记录
 
+## v0.4 第二十五批：安装包交给 CI 出（NSIS），版本号并到 0.4.0（2026-11-29）
+
+- 本机没有 Tauri CLI，也装不了 NSIS（`cargo install tauri-cli` 要现编十几分钟，7.4 GB 内存扛不住 release 打包），所以安装包一直在「文档里说要做、手上没有」的状态。
+- 新增 `windows-installer` job：`windows-latest` + `cargo install tauri-cli` + `cargo tauri build --bundles nsis`，产物 `stillframe-windows-installer` 工件（`desktop/target/release/bundle/nsis/*.exe`，留 14 天）。只在 master push 上跑，PR 不出包。
+- 版本号统一到 **0.4.0**：`package.json` / `package-lock.json` / `desktop/Cargo.toml` / `desktop/tauri.conf.json` / `android/app/build.gradle.kts`（`versionCode` 1 → 4）。此前四处都写 0.1.0，与 CHANGELOG 的 v0.4 对不上，安装包也会被命名成 `Stillframe_0.1.0_x64-setup.exe`。
+
 ## v0.4 第二十四批：录屏前先说清「FFmpeg 在不在」（2026-11-29）
 
 ### 补：缺依赖时把原因和办法摆到面板上

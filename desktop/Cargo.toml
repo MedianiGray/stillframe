@@ -1,6 +1,6 @@
 [package]
 name = "stillframe-desktop"
-version = "0.1.0"
+version = "0.4.0"
 description = "Stillframe desktop shell (Tauri 2) — native screen capture, pin-to-screen, global hotkeys"
 authors = ["Stillframe contributors"]
 edition = "2021"

@@ -128,3 +128,33 @@ jobs:
           name: stillframe-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+
+  windows-installer:
+    name: Windows installer (NSIS)
+    runs-on: windows-latest
+    # 只在 master 上出包：PR 里跑一遍纯属浪费，而且附件会散
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Install Tauri CLI
+        # 本机没有 cargo-tauri（本地走 build.cmd 直编 cargo），打包这里的 bundle 步骤只能用官方 CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Bundle NSIS
+        working-directory: desktop
+        # beforeBuildCommand 会自己跑一次前端 build；custom-protocol 由 CLI 加，不用手写 features
+        run: cargo tauri build --bundles nsis
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: stillframe-windows-installer
+          path: desktop/target/release/bundle/nsis/*.exe
+          retention-days: 14
