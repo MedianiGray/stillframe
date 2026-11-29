@@ -153,9 +153,10 @@ node tools\shell-probe.mjs --flow=snap             # 交互级：全屏→抓帧
 node tools\shell-probe.mjs --flow=record           # 交互级：录屏→框选→面板→等 REC→录 6 秒→结束
 node tools\shell-shots.mjs --out=./shots --only=snap,set,ocr,record,quick,pin  # 逐模块拍界面
 
-# 5) 不需要编译器/不依赖桌面的两支
-node tools\extension-check.mjs    # 扩展：静态查 manifest 与图标尺寸，再用 Chromium 真装一次打开 popup
-node tools\android-precheck.mjs   # 安卓壳：桥接方法对账、assets 与 dist 同批、Manifest 与包名版本
+# 5) 不需要编译器/不依赖桌面的三支
+node tools\extension-check.mjs       # 扩展：静态查 manifest 与图标尺寸，再用 Chromium 真装一次打开 popup
+node tools\extension-flow-check.mjs  # 扩展端到端：截真页面→框选→剪贴板/下载/送编辑台→编辑台 Ctrl+V（要先起 24118）
+node tools\android-precheck.mjs      # 安卓壳：桥接方法对账、assets 与 dist 同批、Manifest 与包名版本
 ```
 
 几个真会踩到的点，写在这里省下一次排查：
