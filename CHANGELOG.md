@@ -21,6 +21,10 @@
 
 - `node node_modules/@playwright/test/cli.js test --workers=1`：截图链路（打开 → 标注 → 保存 → 图库）、取字链路（本地识别出中文）、贴图链路、Ctrl+V 粘贴链路、首页五模式切换、图库与设置往返，6/6 通过（32.3 秒）。预览服务用 `vite preview`（`dist` 为最新构建），跑完收进程、删 `test-results`。
 
+### 验：桌面壳自检 10/10、浮窗 14/14、贴图 11/11
+
+- 当前 exe（含事件 payload 修复 + 建窗自重启）带调试端口启动后跑 `tools/shell-selfcheck.mjs`：`app_info 0.1.0`、`hotkey_status` 5 条且 0 条走备用键位、`displays #65537 1920x1080@(0,0)`、`capture_screen 603357 B`、`capture_frame`、`capture_window 474151 B`、`list_windows`、`write_shot` 落盘全部 PASS，`save_png` 仍按已知限制 SKIP（系统另存框不可自动化，落盘由 `write_shot` 证明）。`--windows=quick` 14/14（快捷浮窗建窗、target 列表可见、`quick_action`、关闭），`--windows=pin` 11/11（`pin.html` target=true）。
+
 ### 验：事件 payload 缺陷补了回归测试
 
 - 新增 `tests/host-event.test.ts`（3 条）：抠出 `transformCallback` 的入参，喂一条 `{ event, id, payload }` 形状的事件，断言处理器拿到的是 `payload`；另测载荷本身是裸字符串、以及 `payload: null` 给空串。把 `desktop.ts` 临时改回 `String(event)` 时两条稳定失败（`[object Object]`），改回后 9 个文件 67 条全绿，`tsc --noEmit` 无错。
