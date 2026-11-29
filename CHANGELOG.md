@@ -1,5 +1,22 @@
 # 变更记录
 
+## v0.4 第二十三批：同一秒连拍会静默丢图 / 4K 一开吃掉一吉内存（2026-11-29）
+
+### 修 1：同名截图互相覆盖（数据丢失）
+
+- 前端文件名精确到秒（`stillframe-YYYYMMDD-HHMMSS`），`write_png_bytes` 直接写同名路径。同一秒内第二张会把第一张**静默覆盖**——连拍、热键连按都能触发，用户只看到"少了一张"。
+- 改为撞名顺延：`-2`、`-3`…直到空位（上限 9999），撞满报可读错误。
+- 单测 `same_second_shots_do_not_overwrite`：同一名字连写 10 次 → 10 个文件全在，后缀依次为 `-2`…`-10`。
+- 顺带发现桌面壳的测试模块早就编不过（`cargo build` 不编译 `#[cfg(test)]`，所以一直没暴露）：`synthetic_frame` 里 `u8 + u32` 类型不符、`EncoderSpec` 少 5 个字段（`pix_fmt` / `preset` / `codec` / `audio` / `system_audio`）。修好后 `cargo test --lib` **8/8** 通过（含 60 帧 MP4 编码并可被 ffprobe 认出）。
+- 端到端压测：`shell-selfcheck.mjs` 新增 `--save-stress=N`，用真实抓屏数据、**同一个文件名连写 10 次**，断言路径互不相同、盘上文件数一致、主窗仍响应。真机：`distinct=10/10 onDisk=10 fail=0 2583ms 主窗仍响应=true`，10 个文件各 654,571 B；自检 **11/11**。
+
+### 修 2：编辑台预览把整张图编码成 PNG（4K 打开峰值 1 GB）
+
+- 编辑台打开图片时先 `base.toDataURL('image/png')` 塞进 `<img>` 当底图。4K 一次 PNG 编码要临时吃编码缓冲 + base64 串 + 再解码回纹理，一次就几百兆；切滤镜还会重来一遍。
+- 改为 `<canvas>` 直绘：按屏幕显示尺寸 `drawImage`，切滤镜只重画一次，不再生成任何 dataURL（保存/复制仍走原来的 `canvasToBlob` 路径，画质不变）。
+- 内存基线（壳 + WebView2 全部子孙进程 Working Set 合计；新增 `tools/mem-sampler.ps1` + `tools/mem-probe.mjs`）：空载 **342.8 MB**；3840×2160 PNG 进编辑台，修复前峰值 **1061.4 MB**（WebView2 1031.4 / 壳 30.0），修复后 **624.0 MB**（WebView2 594.1），**降 41%**。仍高于 400 MB 目标，剩余大头是 4K 原图 + 全尺寸标注层与合成器瓦片。
+- E2E 首轮 6/7：唯一失败是「标注微调」用例按 DOM 顺序取第一张 canvas（现在第一张是底图预览层，读到的是照片本身）。给标注层加 `data-testid="annotation-canvas"`、用例改为按 testid 取，单独重跑 1 条通过；其余 6 条不受影响。
+
 ## v0.4 第二十二批：画完了还能挪 —— 标注选中与微调（2026-11-29）
 
 ### 补：QQ 里那个"按上去就能拖"的动作

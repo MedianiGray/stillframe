@@ -24,7 +24,8 @@ test('截图链路：打开图片 → 标注 → 保存 → 图库留档', async
   await expect(saveButton).toBeVisible({ timeout: 40_000 });
 
   // 在图上拖一个矩形，工具栏的计数应当从 0 变成 1 才有东西可存
-  const canvas = page.locator('canvas').first();
+  // 标注层是叠在底图预览画布之上的那一张，用 testid 明确指定，别按 DOM 顺序猜
+  const canvas = page.getByTestId('annotation-canvas');
   const box = await canvas.boundingBox();
   expect(box).not.toBeNull();
   if (box) {
@@ -62,7 +63,7 @@ test('贴图链路：标注台把成图钉到桌面上', async ({ page }) => {
 
   // 先等编辑台真的把图画出来了，否则点钉图时 canvas 还是空的
   await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 40_000 });
-  await expect(page.locator('canvas').first()).toBeVisible();
+  await expect(page.getByTestId('annotation-canvas')).toBeVisible();
 
   await page.locator('button[title="钉在桌面上"]').click();
 
@@ -76,7 +77,8 @@ test('标注微调：画完拖一下就动，方向键微推，Del 删掉', asyn
   await openSample(page, '截图', '捕捉台 · 截图');
   await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 40_000 });
 
-  const canvas = page.locator('canvas').first();
+  // 标注层是叠在底图预览画布之上的那一张，用 testid 明确指定，别按 DOM 顺序猜
+  const canvas = page.getByTestId('annotation-canvas');
   await expect(canvas).toBeVisible();
   const box = await canvas.boundingBox();
   expect(box).not.toBeNull();

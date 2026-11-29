@@ -399,6 +399,8 @@ fn shot_dir() -> Result<std::path::PathBuf, String> {
 }
 
 /// 落盘本体，抽出来是为了能脱离窗口系统做连续保存测试。
+/// 同名不覆盖：前端时间戳只到秒，同一秒连拍两张会撞名，直接覆盖就是静默丢图。
+/// 撞名时依次尝试 `-2`、`-3`……直到有空位。
 fn write_png_bytes(
     bytes: &[u8],
     dir: &std::path::Path,
@@ -409,7 +411,16 @@ fn write_png_bytes(
     if !name.to_lowercase().ends_with(".png") {
         name.push_str(".png");
     }
-    let target = dir.join(name);
+    let stem = name[..name.len() - 4].to_string();
+    let mut target = dir.join(&name);
+    let mut index = 2;
+    while target.exists() {
+        target = dir.join(format!("{stem}-{index}.png"));
+        index += 1;
+        if index > 9999 {
+            return Err("同一名字已有 9999 张，换个文件名再存".to_string());
+        }
+    }
     std::fs::write(&target, bytes).map_err(err)?;
     Ok(target)
 }
@@ -440,6 +451,26 @@ mod tests {
     #[test]
     fn rejects_data_url_without_payload() {
         assert!(decode_data_url("not-a-data-url").is_err());
+    }
+
+    /// 前端时间戳只到秒：同一秒连拍十张必须十张都在，不许互相覆盖。
+    #[test]
+    fn same_second_shots_do_not_overwrite() {
+        let dir = std::env::temp_dir().join(format!("stillframe-same-second-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bytes = decode_data_url("data:image/png;base64,aGVsbG8=").expect("data URL 应能解码");
+        let mut names = Vec::new();
+        for _ in 1..=10 {
+            let target = write_png_bytes(&bytes, &dir, "stillframe-20261129-123456").expect("应落盘");
+            names.push(target.file_name().unwrap().to_string_lossy().to_string());
+        }
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 10, "十次同名保存应有十个文件");
+        for name in &names {
+            assert!(dir.join(name).exists(), "文件应存在: {name}");
+        }
+        assert_eq!(names[0], "stillframe-20261129-123456.png");
+        assert_eq!(names[1], "stillframe-20261129-123456-2.png");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -12,7 +12,7 @@
  * 结果逐行写进 I:\Temp\sf-selfcheck.log，进程中途卡住也能看出停在哪一步。
  */
 import { chromium } from 'playwright';
-import { writeFileSync, appendFileSync, unlinkSync } from 'node:fs';
+import { writeFileSync, appendFileSync, unlinkSync, existsSync } from 'node:fs';
 
 const ENDPOINT = 'http://127.0.0.1:9223';
 const OUT_DIR = process.env.SF_OUT_DIR || 'I:\\Temp';
@@ -125,12 +125,39 @@ if (typeof screen.value === 'string' && screen.value.startsWith('data:image/png'
   shot.value ? step('write_shot', true, String(shot.value)) : step('write_shot', false, shot.error);
 }
 
+// 3b) 连拍压测：前端文件名只精确到秒，同一秒内的多张会撞名。
+//     这里故意十次用同一个 suggestedName，必须十张都在盘上、路径各不相同、全程不弹框、主线程还活着。
+{
+  const raw = process.argv.find((a) => a.startsWith('--save-stress='));
+  const count = raw ? Number(raw.split('=')[1]) : 0;
+  if (count > 0) {
+    const stamp = 'stillframe-stress-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+    const started = Date.now();
+    const paths = new Set();
+    let failed = 0;
+    for (let index = 1; index <= count; index += 1) {
+      const r = await inv('write_shot', { dataUrl: screen.value ?? '', suggestedName: stamp });
+      if (r.value) paths.add(String(r.value));
+      else {
+        failed += 1;
+        say(`FAIL  save_stress#${index}  ${r.error}`);
+      }
+    }
+    const onDisk = [...paths].filter((p) => existsSync(p)).length;
+    const alive = await inv('app_info');
+    step(
+      `save_stress_${count}`,
+      failed === 0 && paths.size === count && onDisk === count && alive.value?.exe,
+      `distinct=${paths.size}/${count} onDisk=${onDisk} fail=${failed} ${Date.now() - started}ms 主窗仍响应=${Boolean(alive.value?.exe)}`,
+    );
+  }
+}
+
 // save_png 会弹系统「另存为」对话框，人在场时才有意义；自动化里一弹就把主线程占住，
 // 后面所有命令全部超时。落盘能力由上面的 write_shot 证明（同一条写文件代码路径）。
 say('SKIP  save_png  弹系统另存对话框，自动化不点；落盘由 write_shot 证明');
 
-// 4) 快捷浮窗：建窗 → 触发动作 → 关掉
-// 6) 窗口清单（长截图的滚动与遮挡都靠它）
+// 4) 窗口清单（长截图的滚动与遮挡都靠它）
 {
   const windows = await inv('list_windows');
   Array.isArray(windows.value) ? step('list_windows', true, `${windows.value.length} 个窗口`) : step('list_windows', false, windows.error);

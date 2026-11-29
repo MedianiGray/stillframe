@@ -59,6 +59,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   const [box, setBox] = useState({ w: 0, h: 0 });
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const baseRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ start: Point; kind: AnnotationKind } | null>(null);
   const moveRef = useRef<{ id: string; start: Point; origin: Annotation[]; moved: boolean; next: Annotation[] } | null>(
@@ -69,7 +70,26 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   const viewAnnotations = moving ?? annotations;
   /** QQ 的滤镜作用在底图上，标注永远画在滤镜之上。 */
   const base = useMemo(() => (filter === 'none' ? image : applyFilter(image, filter)), [filter, image]);
-  const dataUrl = useMemo(() => base.toDataURL('image/png'), [base]);
+
+  /**
+   * 底图预览走画布直绘，不再提前 `toDataURL`：
+   * 4K 截图 encode 一次 PNG 要临时吃掉几百兆（编码缓冲 + base64 串 + 解码回纹理），
+   * 而这张预览只需要屏幕上那点像素。画布按显示尺寸绘制，切滤镜也只是重画一次。
+   */
+  useEffect(() => {
+    const canvas = baseRef.current;
+    if (!canvas) return;
+    const w = box.w || image.width;
+    const h = box.h || image.height;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(base, 0, 0, w, h);
+  }, [base, image, box]);
 
   const commit = useCallback(
     (next: Annotation[]) => {
@@ -454,9 +474,14 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
           className="relative shadow-stage ring-1 ring-white/10"
           style={{ width: box.w || image.width, height: box.h || image.height }}
         >
-          <img src={dataUrl} alt="截图预览" className="absolute inset-0 h-full w-full" draggable={false} />
+          <canvas
+            ref={baseRef}
+            aria-label="截图预览"
+            className="absolute inset-0 h-full w-full"
+          />
           <canvas
             ref={canvasRef}
+            data-testid="annotation-canvas"
             className="absolute inset-0 h-full w-full touch-none"
             style={{ cursor: tool === 'text' || tool === 'step' ? 'crosshair' : 'crosshair' }}
             onPointerDown={handleDown}

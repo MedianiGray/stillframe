@@ -514,8 +514,8 @@ mod tests {
         let mut frame = Vec::with_capacity((width * height * 4) as usize);
         for y in 0..height {
             for x in 0..width {
-                frame.push(x.wrapping_add(shift) as u8);
-                frame.push(y.wrapping_add(shift) as u8);
+                frame.push(x.wrapping_add(shift as u32) as u8);
+                frame.push(y.wrapping_add(shift as u32) as u8);
                 frame.push(shift);
                 frame.push(255);
             }
@@ -559,6 +559,11 @@ mod tests {
             out: out.clone(),
             ffmpeg: "ffmpeg".to_string(),
             crf: 20,
+            pix_fmt: "rgba",
+            preset: "ultrafast",
+            codec: "libx264",
+            audio: None,
+            system_audio: None,
         };
         let mut encoder = Encoder::start(&spec).unwrap();
         for index in 0..60u64 {
