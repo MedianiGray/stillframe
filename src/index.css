@@ -26,6 +26,20 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /*
+   * 键盘焦点必须看得见：面板里不少控件用 `outline-none` 换掉了系统焦点框，
+   * 只靠 hover 变色对键盘用户等于没有反馈。这里统一补一圈琥珀色焦点环，
+   * 用 `html *` 抬高优先级压过 Tailwind 的 `outline-none`（同级选择器看顺序，靠顺序不可靠）。
+   */
+  html *:focus-visible {
+    outline: 2px solid rgba(228, 160, 60, 0.85);
+    outline-offset: 2px;
+  }
+
+  html *:focus:not(:focus-visible) {
+    outline: none;
+  }
+
   * {
     scrollbar-width: thin;
     scrollbar-color: #33443b transparent;

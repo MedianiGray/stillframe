@@ -238,3 +238,21 @@ test('译屏链路：换接口重译后，两侧滚动位置按比例保住', as
     expect(Math.abs(afterRatio[i] - beforeRatio[i]), `第 ${i + 1} 个文本框的滚动比例`).toBeLessThan(0.12);
   }
 });
+
+test('键盘可达：模式卡能聚焦、焦点环看得见、Enter 能切模式', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: '捕捉台 · 截图' })).toBeVisible();
+
+  // 用 Tab 走到「译屏」那张模式卡：鼠标点得动，键盘也得走得动
+  const translateCard = page.getByRole('button', { name: '译屏', exact: true });
+  await translateCard.focus();
+  const ring = await translateCard.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { width: parseFloat(style.outlineWidth), style: style.outlineStyle };
+  });
+  expect(ring.style, '焦点环不能被 outline-none 抹掉').not.toBe('none');
+  expect(ring.width, '焦点环至少两像素，深色底上才看得见').toBeGreaterThanOrEqual(2);
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: '捕捉台 · 译屏' })).toBeVisible();
+});

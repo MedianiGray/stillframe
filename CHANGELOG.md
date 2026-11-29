@@ -1,5 +1,11 @@
 # 变更记录
 
+## v0.4 第三十一批：键盘焦点看得见（无障碍第一刀）（2026-11-29）
+
+- 全局补 `html *:focus-visible` 的 2px 琥珀焦点环：面板里大量控件用 `outline-none` 换掉了系统焦点框（输入框、设置项、标注台按钮），键盘用户原来只能看到 hover 变色，等于没有位置反馈。用 `html *` 抬高优先级压过 Tailwind 的 `outline-none`，不靠层叠顺序赌。
+- `html *:focus:not(:focus-visible)` 兜底：鼠标点完不留焦点框，避免视觉噪音。
+- 新增 E2E「键盘可达：模式卡能聚焦、焦点环看得见、Enter 能切模式」：读出 `outlineWidth` 必须 ≥2px、`outlineStyle` 不是 `none`，再用 Enter 真切到译屏，**1.2s 通过**。
+
 ## v0.4 第三十批：补 NOTICE，把许可与商标说清楚（2026-11-29）
 
 - 新增 `NOTICE.md`：前端（React / lucide-react / tesseract.js / Tesseract WASM 核心 / tessdata_fast 语言包）、桌面壳（Tauri 与三个插件、xcap、windows-rs、serde、png、base64）逐项列许可；写明传递依赖按各自 LICENSE 分发、可从句两份锁文件生成完整清单。- 单独一节说明「不随包分发的东西」：FFmpeg 不塞包（160MB 全量构建，按查找链外部提供，遵守其 LGPL/GPL）、WebView2 属系统组件。
