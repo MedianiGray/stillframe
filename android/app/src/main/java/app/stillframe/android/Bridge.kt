@@ -99,4 +99,10 @@ class Bridge(private val activity: MainActivity) {
     fun hideSelf() {
         activity.runOnUiThread { activity.hideSelf() }
     }
+
+    /** 截完图回来：与桌面壳 show_self 对应，前端 nativeShowSelf() 一定会调。 */
+    @JavascriptInterface
+    fun showSelf() {
+        activity.runOnUiThread { activity.showSelf() }
+    }
 }

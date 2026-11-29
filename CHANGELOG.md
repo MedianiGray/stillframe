@@ -1,5 +1,30 @@
 # 变更记录
 
+## v0.4 第十八批：安卓壳缺 showSelf、assets 落后一整批前端、网页端 E2E 补跑（2026-11-29）
+
+### 修：安卓壳截图后回不来
+
+- 前端 `nativeShowSelf()` 在 Android 上走 `bridge.showSelf?.()`，而 `Bridge.kt` 从来没有这个方法——可选调用，所以不报错，只是什么都不发生。结果：点「隐藏当前窗口」再截图，`hideSelf()` 把任务退到后台，截完没有任何东西把它拉回来，用户停在系统桌面，只能从任务列表切回。
+- 补 `Bridge.showSelf()` 与 `MainActivity.showSelf()`：`singleTask` + 已有实例，用 `FLAG_ACTIVITY_REORDER_TO_FRONT | FLAG_ACTIVITY_NEW_TASK` 把同一个 Activity 抬到栈顶，不重建 WebView。
+
+### 修：Android assets 里那套前端过了一整批没同步
+
+- `android/app/src/main/assets/www/assets/main-CS5Cptba.js` 是旧包，当前 `dist` 已经是 `main-CWoczTPe.js`。也就是说按当时的 assets 出一个 APK，里面还带着「热键事件被吃成 `[object Object]`」的缺陷。
+- 重跑 `tools/sync-android-assets.ps1`，13 个文件（11.5 MB，含 OCR 语言包与 wasm）整包刷新。
+
+### 增：`tools/android-precheck.mjs`——不装 SDK 也能验接线
+
+- 本机无 JDK / Android SDK / 模拟器，`gradlew assembleDebug` 跑不起来，壳里那套对不对只能靠人眼。新脚本把不依赖编译器就能判死的五件事钉死：前端 `AndroidBridgeLike` 的每个方法是否都有 Kotlin 实现、`assets/www` 与 `dist` 是否同一批文件、入口页引用的 `./assets/...` 是否都存在、Manifest 权限与 Activity/Service 声明是否对得上源码、`applicationId`/`namespace`/包目录与 `versionName` 是否一致。
+- 脚本自身的「方法缺失」判定做过反证：把 `Bridge.showSelf` 临时改名，脚本报 `FAIL Kotlin 缺 1 个方法 — showSelf`，改回后全绿。全绿输出也写明「只能证明接线没断，编译与真机运行仍需完整工具链」。
+
+### 验：网页端 E2E 六条补跑
+
+- `node node_modules/@playwright/test/cli.js test --workers=1`：截图链路（打开 → 标注 → 保存 → 图库）、取字链路（本地识别出中文）、贴图链路、Ctrl+V 粘贴链路、首页五模式切换、图库与设置往返，6/6 通过（32.3 秒）。预览服务用 `vite preview`（`dist` 为最新构建），跑完收进程、删 `test-results`。
+
+### 验：事件 payload 缺陷补了回归测试
+
+- 新增 `tests/host-event.test.ts`（3 条）：抠出 `transformCallback` 的入参，喂一条 `{ event, id, payload }` 形状的事件，断言处理器拿到的是 `payload`；另测载荷本身是裸字符串、以及 `payload: null` 给空串。把 `desktop.ts` 临时改回 `String(event)` 时两条稳定失败（`[object Object]`），改回后 9 个文件 67 条全绿，`tsc --noEmit` 无错。
+
 ## v0.4 第十七批：热键与托盘事件被吃掉，快捷浮窗其实没联动（2026-11-29）
 
 ### 修：全局热键、托盘「截一张」、浮窗事件全部静默失效

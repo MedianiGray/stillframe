@@ -94,6 +94,22 @@ class MainActivity : Activity() {
         moveTaskToBack(true)
     }
 
+    /**
+     * 把藏起来的主界面拉回前台。
+     *
+     * 「隐藏当前窗口」截图走的是 moveTaskToBack，界面上只留一个系统桌面；
+     * 前端截完图会调 showSelf 回来（原生停止滚动时也用它）。此前 Bridge 没这个方法，
+     * 前端那侧是可选调用，所以什么都不发生——手机停在桌面上，只能靠任务列表切回来。
+     * Activity 是 singleTask + 已存在实例，用 REORDER_TO_FRONT 把它抬到栈顶即可，不会重建 WebView。
+     */
+    fun showSelf() {
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+    }
+
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()

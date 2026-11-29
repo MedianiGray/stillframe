@@ -64,6 +64,7 @@ android/
 | `pinImage(dataUrl)` | — | `pin_image` |
 | `savePng(dataUrl, name)` | `content://` 地址或 `ERR:...` | `save_png` |
 | `hideSelf()` | — | `hide_self` |
+| `showSelf()` | — | `show_self` |
 | `hasCapture()` / `requestScreenCapture()` | 是否已授权 / 拉起授权弹窗 | — |
 | `hasOverlay()` / `requestOverlayPermission()` | 悬浮窗权限状态 / 去设置页 | — |
 
@@ -79,3 +80,13 @@ android/
 ## 未验证声明
 
 本仓库作者没有 JDK / Android SDK 环境，**未在本机编译验证**。代码按 Android 14 的 MediaProjection 规则（先 `startForeground` 再 `getMediaProjection`、注册 `MediaProjection.Callback`）编写；首次构建若报版本或 API 变更，按 Gradle 提示调整 `compileSdk` / AGP 版本即可。
+
+## 不装 SDK 也能跑的自检
+
+```powershell
+node tools\android-precheck.mjs
+```
+
+不需要 JDK / SDK / 模拟器，只把「不靠编译器就能判死」的几件事钉下来：前端 `AndroidBridgeLike` 声明的每个方法在 `Bridge.kt` 里都有实现（少一个就是静默失效，比如曾经缺 `showSelf`——截完图退到后台就回不来）、`assets/www` 与 `dist` 是不是同一批文件（不同批说明 APK 里带着旧页面）、入口页引用的 `./assets/...` 是否都在、Manifest 权限与类声明、包名与版本一致性。
+
+它只能证明「接线没断」，编译与真机运行仍然需要完整工具链。每次改完 Kotlin 或前端、准备出包前跑一次。
