@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Annotation, AnnotationKind, Point, Rect } from '../lib/types';
 import { drawAnnotations, rectFromPoints, snapAngle, squareRect } from '../lib/annotate';
+import { annotationBounds, clampAnnotation, hitTest, translateAnnotation } from '../lib/hittest';
 import { canvasToBlob, copyBlobToClipboard, makeThumbnail, timestampName } from '../lib/image';
 import { putShot } from '../lib/storage';
 import { describeSave, saveBlob } from '../lib/save';
@@ -50,6 +51,9 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   const [history, setHistory] = useState<Annotation[][]>([[]]);
   const [index, setIndex] = useState(0);
   const [draft, setDraft] = useState<Annotation | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 拖动过程中的预览列表；松手才进撤销栈，中途不给历史里刷垃圾帧。 */
+  const [moving, setMoving] = useState<Annotation[] | null>(null);
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -57,8 +61,12 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ start: Point; kind: AnnotationKind } | null>(null);
+  const moveRef = useRef<{ id: string; start: Point; origin: Annotation[]; moved: boolean; next: Annotation[] } | null>(
+    null,
+  );
 
   const annotations = history[index];
+  const viewAnnotations = moving ?? annotations;
   /** QQ 的滤镜作用在底图上，标注永远画在滤镜之上。 */
   const base = useMemo(() => (filter === 'none' ? image : applyFilter(image, filter)), [filter, image]);
   const dataUrl = useMemo(() => base.toDataURL('image/png'), [base]);
@@ -94,8 +102,31 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawAnnotations(ctx, draft ? [...annotations, draft] : annotations, { mosaicSource: base });
-  }, [annotations, draft, base, image]);
+    const list = draft ? [...viewAnnotations, draft] : viewAnnotations;
+    drawAnnotations(ctx, list, { mosaicSource: base });
+    // 选中态：虚线框 + 四角小勾，让人一眼看出"这一条现在能被拖"
+    const selected = selectedId ? list.find((item) => item.id === selectedId) : null;
+    if (selected) {
+      const b = annotationBounds(selected);
+      ctx.save();
+      ctx.strokeStyle = '#12B7F5';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+      ctx.setLineDash([]);
+      const tick = 5;
+      ctx.fillStyle = '#12B7F5';
+      for (const [x, y] of [
+        [b.x - 4, b.y - 4],
+        [b.x + b.w + 4, b.y - 4],
+        [b.x - 4, b.y + b.h + 4],
+        [b.x + b.w + 4, b.y + b.h + 4],
+      ]) {
+        ctx.fillRect(x - tick / 2, y - tick / 2, tick, tick);
+      }
+      ctx.restore();
+    }
+  }, [viewAnnotations, draft, base, image, selectedId]);
 
   const toImagePoint = useCallback(
     (event: ReactPointerEvent<HTMLCanvasElement>): Point => {
@@ -110,10 +141,52 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     [image],
   );
 
+  /** 屏幕 6px 换算成图片像素：1920 宽的图在高分屏上显示得很小，容差得跟着缩放走。 */
+  const hitTolerance = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return 6;
+    const rect = canvas.getBoundingClientRect();
+    return 6 * (image.width / Math.max(1, rect.width));
+  }, [image]);
+
+  const startMove = useCallback(
+    (target: Annotation, point: Point) => {
+      moveRef.current = { id: target.id, start: point, origin: viewAnnotations, moved: false, next: viewAnnotations };
+      setSelectedId(target.id);
+      setMoving(viewAnnotations);
+    },
+    [viewAnnotations],
+  );
+
   const handleDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = toImagePoint(event);
+    const tolerance = hitTolerance();
+
+    // ① 先判"是不是想挪已有的标注"：已选中且点在它的框里，或点在某条标注的描边上。
+    //    这一步放在所有工具之前——画完想微调时，手指落点往往就压在刚画的框上。
+    const selected = selectedId ? viewAnnotations.find((item) => item.id === selectedId) : null;
+    if (selected) {
+      const b = annotationBounds(selected);
+      const near =
+        point.x >= b.x - tolerance &&
+        point.x <= b.x + b.w + tolerance &&
+        point.y >= b.y - tolerance &&
+        point.y <= b.y + b.h + tolerance;
+      if (near) {
+        startMove(selected, point);
+        return;
+      }
+    }
+    const hitId = hitTest(viewAnnotations, point, tolerance);
+    if (hitId) {
+      const target = viewAnnotations.find((item) => item.id === hitId);
+      if (target) {
+        startMove(target, point);
+        return;
+      }
+    }
 
     if (tool === 'text') {
       setTextDraft({ point, screenX: event.clientX, screenY: event.clientY, value: '' });
@@ -122,10 +195,13 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
 
     if (tool === 'step') {
       const stepCount = annotations.filter((item) => item.kind === 'step').length + 1;
-      commit([...annotations, { id: nextId(), kind: 'step', color, pos: point, index: stepCount }]);
+      const item: Annotation = { id: nextId(), kind: 'step', color, pos: point, index: stepCount };
+      commit([...annotations, item]);
+      setSelectedId(item.id);
       return;
     }
 
+    setSelectedId(null);
     dragRef.current = { start: point, kind: tool };
     if (tool === 'pen') {
       setDraft({ id: 'draft', kind: 'pen', color, weight, points: [point] });
@@ -133,6 +209,22 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   };
 
   const handleMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const move = moveRef.current;
+    if (move) {
+      const point = toImagePoint(event);
+      const dx = point.x - move.start.x;
+      const dy = point.y - move.start.y;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) move.moved = true;
+      const next = move.origin.map((item) =>
+        item.id === move.id
+          ? clampAnnotation(translateAnnotation(item, dx, dy), image.width, image.height)
+          : item,
+      );
+      move.next = next;
+      setMoving(next);
+      return;
+    }
+
     const drag = dragRef.current;
     if (!drag) return;
     const point = toImagePoint(event);
@@ -170,6 +262,15 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   };
 
   const handleUp = () => {
+    const move = moveRef.current;
+    if (move) {
+      moveRef.current = null;
+      setMoving(null);
+      // 松手才提交：一次拖动在撤销栈里只算一步
+      if (move.moved) commit(move.next);
+      return;
+    }
+
     const current = draft;
     dragRef.current = null;
     setDraft(null);
@@ -183,7 +284,10 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
       if (current.points.length < 2) return;
     }
     const { id: _draftId, ...rest } = current;
-    commit([...annotations, { ...rest, id: nextId() } as Annotation]);
+    const item = { ...rest, id: nextId() } as Annotation;
+    commit([...annotations, item]);
+    // 画完自动选中：下一步常常是"挪两下"，不用再点一次描边
+    setSelectedId(item.id);
   };
 
   const compose = useCallback((): HTMLCanvasElement => {
@@ -252,10 +356,66 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     }
   };
 
+  /** 连按方向键时把同一秒内的微调合并成一步，不然撤销栈会被几十条 1px 位移塞满。 */
+  const nudgeRef = useRef<{ id: string; at: number } | null>(null);
+  const commitNudge = useCallback(
+    (next: Annotation[], id: string) => {
+      const now = Date.now();
+      const last = nudgeRef.current;
+      if (last && last.id === id && now - last.at < 350 && index === history.length - 1) {
+        setHistory((prev) => [...prev.slice(0, index), next]);
+        nudgeRef.current = { id, at: now };
+        return;
+      }
+      commit(next);
+      nudgeRef.current = { id, at: now };
+    },
+    [commit, history.length, index],
+  );
+
+  useEffect(() => {
+    // 撤销/重做之后选中的那条可能已经不存在了，别留个幽灵虚线框
+    if (selectedId && !annotations.some((item) => item.id === selectedId)) setSelectedId(null);
+  }, [annotations, selectedId]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      // 文字输入框里在打字，方向键/删除键是给输入法的，别抢
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       if (event.key === 'Escape') {
+        // 先退出"选中"，再退编辑器：撤掉选中比误关掉整个编辑台便宜
+        if (selectedId) {
+          setSelectedId(null);
+          return;
+        }
         onClose();
+        return;
+      }
+      if (
+        selectedId &&
+        !textDraft &&
+        (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown')
+      ) {
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+        const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+        const next = annotations.map((item) =>
+          item.id === selectedId
+            ? clampAnnotation(translateAnnotation(item, dx, dy), image.width, image.height)
+            : item,
+        );
+        commitNudge(next, selectedId);
+        return;
+      }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+        event.preventDefault();
+        const next = annotations.filter((item) => item.id !== selectedId);
+        if (next.length !== annotations.length) {
+          commit(next);
+          setSelectedId(null);
+        }
         return;
       }
       if (event.key === 'Enter' && !textDraft) {
@@ -312,6 +472,9 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
             {size.w} × {size.h}
           </span>
           <span className="text-muted/50">{QQ_TEXT.operTip}</span>
+          <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70" title="拖动标注可挪位置；方向键 1px，Shift 加方向键 10px；Del 删除">
+            拖动标注可微调 · 方向键 1px / Shift 10px · Del 删除
+          </span>
         </div>
 
         {textDraft ? (
@@ -331,17 +494,16 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
               onKeyDown={(event) => {
                 if (event.key === 'Escape') setTextDraft(null);
                 if (event.key === 'Enter' && textDraft.value.trim()) {
-                  commit([
-                    ...annotations,
-                    {
-                      id: nextId(),
-                      kind: 'text',
-                      color,
-                      size: fontSize,
-                      pos: textDraft.point,
-                      text: textDraft.value.trim(),
-                    },
-                  ]);
+                  const item: Annotation = {
+                    id: nextId(),
+                    kind: 'text',
+                    color,
+                    size: fontSize,
+                    pos: textDraft.point,
+                    text: textDraft.value.trim(),
+                  };
+                  commit([...annotations, item]);
+                  setSelectedId(item.id);
                   setTextDraft(null);
                 }
               }}

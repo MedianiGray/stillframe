@@ -71,6 +71,81 @@ test('贴图链路：标注台把成图钉到桌面上', async ({ page }) => {
   await expect(page.getByTestId('pin-card')).toContainText('100%');
 });
 
+test('标注微调：画完拖一下就动，方向键微推，Del 删掉', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await openSample(page, '截图', '捕捉台 · 截图');
+  await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 40_000 });
+
+  const canvas = page.locator('canvas').first();
+  await expect(canvas).toBeVisible();
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+
+  /** 读画布上"有颜色"的像素包围盒；没画东西就是 null。 */
+  const readInk = () =>
+    canvas.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      let minX = c.width;
+      let minY = c.height;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < c.height; y += 1) {
+        for (let x = 0; x < c.width; x += 1) {
+          if (data[(y * c.width + x) * 4 + 3] > 10) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      return maxX < 0 ? null : { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    });
+
+  // 1) 画一个框
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.45, { steps: 8 });
+  await page.mouse.up();
+
+  const before = await readInk();
+  expect(before, '画完框之后画布上应当有笔画').not.toBeNull();
+
+  // 2) 选中态下从框里往右下拖 —— 笔画整体平移
+  const scale = await canvas.evaluate((el) => {
+    const c = el as HTMLCanvasElement;
+    const rect = c.getBoundingClientRect();
+    return c.width / rect.width;
+  });
+  const dragDx = 40;
+  const dragDy = 20;
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.32);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.35 + dragDx, box.y + box.height * 0.32 + dragDy, { steps: 6 });
+  await page.mouse.up();
+
+  const moved = await readInk();
+  expect(moved, '拖动后笔画还在（不该被拖丢）').not.toBeNull();
+  if (!before || !moved) return;
+  expect(Math.abs(moved.x - before.x - dragDx * scale)).toBeLessThanOrEqual(6);
+  expect(Math.abs(moved.y - before.y - dragDy * scale)).toBeLessThanOrEqual(6);
+  expect(Math.abs(moved.w - before.w)).toBeLessThanOrEqual(6);
+
+  // 3) 方向键微推：Shift + 右 = 10px（图片像素）
+  await page.keyboard.press('Shift+ArrowRight');
+  const nudged = await readInk();
+  if (!nudged) return;
+  expect(nudged.x).toBeGreaterThan(moved.x);
+
+  // 4) Del 删掉选中的这条，画布回到干净状态
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await readInk()) === null, { timeout: 5000 }).toBe(true);
+});
+
 test('粘贴链路：Ctrl+V 把剪贴板里的图接进标注台', async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: '捕捉台 · 截图' })).toBeVisible();
