@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Copy, Languages, Settings2, Upload, X } from 'lucide-react';
 import type { Settings } from '../../lib/settings';
 import { recognize } from '../../lib/ocr';
@@ -35,7 +35,26 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
   const targetRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const syncLock = useRef(false);
-  const preview = useMemo(() => image.toDataURL('image/png'), [image]);
+  /**
+   * 预览不走 dataURL：4K / 长图 encode 一次 PNG 要临时吃几百兆（和编辑台同一个坑），
+   * 这里只需要左栏 300px 宽的那点像素，画布按显示尺寸直绘即可。
+   */
+  const previewRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = previewRef.current;
+    if (!canvas) return;
+    const ratio = Math.min(260 / image.width, 640 / image.height, 1);
+    const w = Math.max(1, Math.round(image.width * ratio));
+    const h = Math.max(1, Math.round(image.height * ratio));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(image, 0, 0, w, h);
+  }, [image]);
   const ready = providerReady(settings);
   const glossaryCount = Object.keys(glossary).length;
 
@@ -103,7 +122,7 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
   return (
     <div className="flex min-h-0 flex-1">
       <div className="stage-grid flex w-[300px] shrink-0 items-center justify-center border-r border-ink-600/50 p-5">
-        <img src={preview} alt="待翻译区域" className="max-h-full max-w-full shadow-stage" />
+        <canvas ref={previewRef} className="shadow-stage" aria-label="待翻译区域" />
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col p-5">

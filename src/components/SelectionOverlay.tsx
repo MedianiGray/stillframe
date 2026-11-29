@@ -34,7 +34,23 @@ export function SelectionOverlay({ frame, hint, onCancel, onConfirm }: Selection
   const lastUsable = useRef<Rect | null>(null);
   const magRef = useRef<HTMLCanvasElement | null>(null);
   const probeRef = useRef<HTMLCanvasElement | null>(null);
-  const dataUrl = useMemo(() => frame.toDataURL('image/png'), [frame]);
+  /**
+   * 冻结帧直接铺画布，不再先编成 PNG dataURL：
+   * 4K 屏一次 encode 要临时多占几百兆（编码缓冲 + base64 串 + 再解码回纹理），
+   * 而画布只占一张原图大小的显存。放大镜读的仍是 `frame` 原像素，清晰度不受影响。
+   */
+  const frameRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = frameRef.current;
+    if (!canvas) return;
+    if (canvas.width !== frame.width || canvas.height !== frame.height) {
+      canvas.width = frame.width;
+      canvas.height = frame.height;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(frame, 0, 0);
+  }, [frame]);
   const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
 
   useEffect(() => {
@@ -206,10 +222,9 @@ export function SelectionOverlay({ frame, hint, onCancel, onConfirm }: Selection
         onCancel();
       }}
     >
-      <img
-        src={dataUrl}
-        alt="屏幕冻结帧"
-        draggable={false}
+      <canvas
+        ref={frameRef}
+        aria-label="屏幕冻结帧"
         className="pointer-events-none absolute inset-0 h-full w-full"
       />
 

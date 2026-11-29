@@ -148,10 +148,14 @@ jobs:
       - name: Install Tauri CLI
         # 本机没有 cargo-tauri（本地走 build.cmd 直编 cargo），打包这里的 bundle 步骤只能用官方 CLI
         run: cargo install tauri-cli --version "^2" --locked
+      - name: Build frontend
+        # 前端先在这里编好。tauri 的 beforeBuildCommand 在 runner 上解析 `npm --prefix ..` 会跑偏
+        # （实测报 D:\a\stillframe\package.json ENOENT），所以用 tauri.build.json 把那条命令关掉
+        run: npm run build
       - name: Bundle NSIS
         working-directory: desktop
-        # beforeBuildCommand 会自己跑一次前端 build；custom-protocol 由 CLI 加，不用手写 features
-        run: cargo tauri build --bundles nsis
+        # custom-protocol 由 CLI 加；只覆盖 beforeBuildCommand，其余配置仍读 tauri.conf.json
+        run: cargo tauri build --bundles nsis --config tauri.build.json
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
