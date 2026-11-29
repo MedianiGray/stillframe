@@ -1604,6 +1604,38 @@ fn resolve_ffmpeg(explicit: Option<String>) -> String {
     "ffmpeg".to_string()
 }
 
+#[derive(serde::Serialize)]
+struct FfmpegStatus {
+    /// 实际拿去调用的路径（PATH 上找不到时就是字符串 "ffmpeg"）。
+    path: String,
+    ok: bool,
+    /// `ffmpeg -version` 的第一行；没跑起来就是空串。
+    version: String,
+}
+
+/// 录制前先问一句「FFmpeg 到底有没有」：新机器上没装时，点开始录制只会报错，
+/// 用户不知道是缺依赖。界面上提前说清楚，并给出三条能落地的放法。
+#[tauri::command]
+async fn ffmpeg_status() -> FfmpegStatus {
+    let path = resolve_ffmpeg(None);
+    let version = std::process::Command::new(&path)
+        .arg("-version")
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .next()
+                .map(|line| line.trim().to_string())
+        });
+    FfmpegStatus {
+        ok: version.is_some(),
+        path,
+        version: version.unwrap_or_default(),
+    }
+}
+
 #[tauri::command]
 async fn start_recording(
     rect: Option<RecordRect>,
@@ -2006,6 +2038,7 @@ pub fn run() {
             pin_image,
             save_png,
             write_shot,
+            ffmpeg_status,
             list_windows,
             hide_self,
             show_self,

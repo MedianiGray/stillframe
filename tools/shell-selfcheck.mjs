@@ -73,6 +73,12 @@ const inv = async (cmd, args) => {
 }
 
 {
+  const ffm = await inv('ffmpeg_status');
+  if (ffm.value?.ok) step('ffmpeg_status', true, `${ffm.value.path} | ${ffm.value.version.slice(0, 48)}`);
+  else step('ffmpeg_status', false, `ok=${ffm.value?.ok} path=${ffm.value?.path} ${ffm.error ?? ''}`.trim());
+}
+
+{
   const displays = await inv('displays');
   if (Array.isArray(displays.value) && displays.value.length) {
     step('displays', true, displays.value.map((d) => `#${d.id} ${d.width}x${d.height}@(${d.x},${d.y})`).join(' | '));

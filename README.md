@@ -262,7 +262,7 @@ probe 的三个开关可以叠加：`--probe-audio`（麦克风）、`--probe-sy
 
 不想开界面也能标定：`stillframe-desktop.exe --record-probe=<mp4 路径>:<秒数> [--probe-rect=x,y,w,h] [--probe-audio] [--probe-system] [--probe-annot=<json>]`，跑完把结果写到 `<mp4 路径>.log`，退出码 0/1。`--probe-annot` 会预置一组标注（见下节），用来核对「画在录屏条上的笔迹到底进没进成片」。
 
-FFmpeg 的查找顺序：命令参数 → 环境变量 `STILLFRAME_FFMPEG` → 应用目录（`ffmpeg.exe`、`sidecars/ffmpeg.exe`、`binaries/ffmpeg.exe`）→ PATH。都找不到时，点开始录制会直接报错退出，不会静默录出一段空文件。
+FFmpeg 的查找顺序：命令参数 → 环境变量 `STILLFRAME_FFMPEG` → 应用目录（`ffmpeg.exe`、`sidecars/ffmpeg.exe`、`binaries/ffmpeg.exe`）→ PATH。都找不到时，点开始录制会直接报错退出，不会静默录出一段空文件。录屏面板打开时会先自查一次（命令 `ffmpeg_status`，不只是查文件在不在，还实跑一次 `-version` 确认真能用），缺了就在面板顶部写明已查过的三处与放法（`sidecars` 目录 / `STILLFRAME_FFMPEG` / PATH，放好重启），并给出下载页，不再让人猜。
 
 编码这条链路可以脱离 GUI 单独验：`cargo run --manifest-path tools/recorder-check/Cargo.toml`——喂 90 帧合成画面给 FFmpeg，再用 `ffprobe` 核对编码、分辨率、帧数与时长；CI 里也有同名任务。
 

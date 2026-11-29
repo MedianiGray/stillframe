@@ -28,12 +28,14 @@ import { QQ_TEXT } from '../../lib/qqspec';
 import {
   hostKind,
   nativeClearAnnotation,
+  nativeFfmpegStatus,
   nativePushAnnotation,
   nativePushLaser,
   nativeStartRecording,
   nativeStopRecording,
   nativeUndoAnnotation,
   type NativeRecordingStats,
+  type FfmpegStatus,
 } from '../../lib/desktop';
 import { useToast } from '../Toasts';
 
@@ -96,6 +98,19 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
   const [nativeDone, setNativeDone] = useState<NativeRecordingStats | null>(null);
 
   const nativeCapable = hostKind() === 'tauri';
+  // 桌面录屏靠 FFmpeg 编码；新机器上没装时，点「开始录制」只会弹一句报错。
+  // 打开面板就问一次，缺了直接在上方挂一条说明，把能落地的三条放法写清楚。
+  const [ffmpeg, setFfmpeg] = useState<FfmpegStatus | null>(null);
+  useEffect(() => {
+    if (!nativeCapable) return;
+    let alive = true;
+    void nativeFfmpegStatus().then((status) => {
+      if (alive) setFfmpeg(status);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [nativeCapable]);
 
   const w = Math.max(2, Math.round(rect.w));
   const h = Math.max(2, Math.round(rect.h));
@@ -482,6 +497,20 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-ink-950">
+      {ffmpeg && !ffmpeg.ok ? (
+        <div
+          data-testid="ffmpeg-missing"
+          className="flex items-start gap-2 border-b border-amber-400/30 bg-amber-400/10 px-4 py-2 text-[11px] leading-relaxed text-amber-200"
+        >
+          <span className="shrink-0 font-mono text-[10px] tracking-wider text-amber-300/80">FFMPEG</span>
+          <span>
+            桌面录屏要用 FFmpeg 编码，本机没找到（已查过应用目录 sidecars\、环境变量
+            STILLFRAME_FFMPEG、系统 PATH）。三种放法任选其一：把 ffmpeg.exe 放进 Stillframe 同级的
+            sidecars 目录；或设置环境变量 STILLFRAME_FFMPEG 指向该文件；或把它加进 PATH。放好后重启应用即可。
+            下载页：gyan.dev/ffmpeg/builds
+          </span>
+        </div>
+      ) : null}
       <div className="relative flex min-h-0 flex-1 items-center justify-center p-6 pb-20">
         {url ? (
           <video src={url} controls className="max-h-full max-w-full shadow-stage" />

@@ -28,6 +28,13 @@ interface AndroidBridgeLike {
 
 export type HostKind = 'web' | 'tauri' | 'android';
 
+/** 桌面壳里 FFmpeg 的可用性；网页端返回 null（网页端录屏不需要它）。 */
+export interface FfmpegStatus {
+  path: string;
+  ok: boolean;
+  version: string;
+}
+
 export function desktopInvoke(): Invoke | null {
   if (typeof window === 'undefined') return null;
   const global = window as unknown as TauriGlobal;
@@ -265,8 +272,7 @@ export async function nativeSave(dataUrl: string, suggested: string): Promise<st
   return typeof saved === 'string' ? saved : null;
 }
 
-/** 静默落盘：桌面壳写到 图片/Stillframe，不弹框。浏览器返回 null。 */
-export async function nativeWriteShot(dataUrl: string, suggested: string): Promise<string | null> {
+/** 静默落盘：桌面壳写到 图片/Stillframe，不弹框。浏览器返回 null。 */export async function nativeWriteShot(dataUrl: string, suggested: string): Promise<string | null> {
   const bridge = androidBridge();
   if (bridge?.savePng) {
     const saved = bridge.savePng(dataUrl, suggested);
@@ -276,6 +282,26 @@ export async function nativeWriteShot(dataUrl: string, suggested: string): Promi
   if (!invoke) return null;
   const saved = await invoke('write_shot', { dataUrl, suggestedName: suggested });
   return typeof saved === 'string' ? saved : null;
+}
+
+/**
+ * 问桌面壳「FFmpeg 在不在」。
+ * 新机器上大多数人都没把 ffmpeg 加进 PATH，录屏一点就报错；界面上提前把三条放法说清楚。
+ */
+export async function nativeFfmpegStatus(): Promise<FfmpegStatus | null> {
+  const invoke = desktopInvoke();
+  if (!invoke) return null;
+  try {
+    const status = (await invoke('ffmpeg_status')) as Partial<FfmpegStatus> | null;
+    if (!status) return null;
+    return {
+      path: String(status.path ?? 'ffmpeg'),
+      ok: Boolean(status.ok),
+      version: String(status.version ?? ''),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function nativeListWindows(): Promise<NativeWindow[]> {
