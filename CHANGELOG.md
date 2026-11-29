@@ -1,5 +1,15 @@
 # 变更记录
 
+## v0.4 第二十七批：安装包从「只有文档」到「装得上、跑起来、卸得掉」（2026-11-29）
+
+- CI 的 `windows-installer` 首跑失败在 `beforeBuildCommand`：runner 上 `npm --prefix ..` 解析成 `D:\a\stillframe\package.json`（ENOENT）。改为前端在前一步 `npm run build`，并用新增的 `desktop/tauri.build.json`（只覆盖 `beforeBuildCommand: ""`）跑 `cargo tauri build --bundles nsis --config tauri.build.json`，其余配置仍读 `tauri.conf.json`。重跑 success。
+- 产物 `stillframe-windows-installer` 工件：`Stillframe_0.4.0_x64-setup.exe`（**7.95 MB**，NSIS，ProductName `Stillframe` / ProductVersion `0.4.0`，未代码签名）。
+- 真机往返验收（静默装到 `I:\Temp\sf-install-test`，不碰 Program Files）：
+  - `setup.exe /S /D=...` 退出码 0；目录里 `stillframe-desktop.exe` 10.15 MB、`uninstall.exe`、`tessdata/`（`chi_sim` 1.65 MB + `eng` 1.89 MB）。
+  - 启动装好的壳：标题 `Stillframe / 定格`、URL `http://tauri.localhost/`、`app_info` 返回 `0.4.0` 且 exe 路径就是安装目录；`ffmpeg_status` 走 PATH 命中；主界面渲染正常（截图 `验收截图/12-安装包-装好启动.png`）。
+  - `uninstall.exe /S` 退出码 0：安装目录整个消失，注册表 `Uninstall\Stillframe*` 无残留。
+- 未做：代码签名（本机无证书）；安装包内不含 FFmpeg（仍按「面板提示 + PATH/环境变量/sidecars」走）。
+
 ## v0.4 第二十六批：冻结帧与翻译预览也走画布直绘（2026-11-29）
 
 - 编辑台的 4K 内存修完后，按同一把尺子把另外两处「先编 PNG 再当图」的地方也换了：
