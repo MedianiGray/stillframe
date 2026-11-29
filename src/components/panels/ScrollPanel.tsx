@@ -366,12 +366,12 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
     <div className="relative flex min-h-0 flex-1 flex-col bg-ink-950">
       <div className="relative flex min-h-0 flex-1 items-start justify-center overflow-auto p-6 pb-16">
         <div ref={holderRef} className="flex w-full items-start justify-center" />
-        <div className="pointer-events-none absolute left-4 top-3 flex items-center gap-2 font-mono text-[10px] tracking-wider text-muted/70">
+        <div className="pointer-events-none absolute left-4 top-3 flex items-center gap-2 font-mono text-[10px] tracking-wider text-muted">
           <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70">{QQ_TEXT.longTool}</span>
           <span>
             {result.width} × {result.height} · {frames} 屏
           </span>
-          {lastOverlap !== null ? <span className="text-muted/50">重叠 {lastOverlap}px</span> : null}
+          {lastOverlap !== null ? <span className="text-muted">重叠 {lastOverlap}px</span> : null}
         </div>
       </div>
 

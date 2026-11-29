@@ -623,7 +623,7 @@ export function CaptureWorkspace({
                   : '桌面壳直接调用系统截屏 · 无需授权'}
             </span>
           </div>
-          <p className="mt-2 font-mono text-[10px] tracking-wider text-muted/70">
+          <p className="mt-2 font-mono text-[10px] tracking-wider text-muted">
             {host === 'tauri' ? 'Ctrl+Alt+Q 呼出快捷浮窗 · 主键 Ctrl+Alt+S / C / R / O / F（被占用时自动换 Ctrl+Shift+同字母）直接进入对应模式' : ''}
           </p>
 
@@ -683,7 +683,7 @@ export function CaptureWorkspace({
                 >
                   <ItemIcon size={15} className={key === mode ? 'text-amber' : 'text-muted'} />
                   <span className="text-[12px] text-paper/85">{item.title}</span>
-                  <span className="font-mono text-[9.5px] tracking-wider text-muted/70">{item.accent}</span>
+                  <span className="font-mono text-[9.5px] tracking-wider text-muted">{item.accent}</span>
                 </button>
               );
             })}

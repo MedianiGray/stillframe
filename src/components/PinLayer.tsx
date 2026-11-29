@@ -107,7 +107,7 @@ function PinCard({
         }}
       >
         <span className="flex items-center gap-1 font-mono text-[10px] tracking-wider text-muted">
-          <Pin size={10} /> PIN <span className="text-muted/60">{Math.round(scale * 100)}%</span>
+          <Pin size={10} /> PIN <span className="text-muted">{Math.round(scale * 100)}%</span>
         </span>
         <div className="flex items-center gap-1">
           <button

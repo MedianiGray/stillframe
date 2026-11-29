@@ -89,7 +89,7 @@ export function Rail({ view, mode, onMode, onView, busy, onQuick }: RailProps) {
       </div>
 
       <div className="mt-auto flex flex-col items-center gap-2">
-        <span className="font-mono text-[9px] tracking-[0.18em] text-muted/60 [writing-mode:vertical-rl]">
+        <span className="font-mono text-[9px] tracking-[0.18em] text-muted [writing-mode:vertical-rl]">
           STILLFRAME
         </span>
       </div>

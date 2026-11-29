@@ -236,7 +236,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
 
           {read ? (
             <div className="mt-2 flex items-center gap-2 border-l-2 border-amber/50 bg-ink-850 px-2 py-1.5">
-              <span className="shrink-0 font-mono text-[9.5px] uppercase tracking-wider text-muted/60">
+              <span className="shrink-0 font-mono text-[9.5px] uppercase tracking-wider text-muted">
                 检测到
               </span>
               <span className="min-w-0 flex-1 truncate text-[11.5px] text-paper/85" title={read.summary}>
@@ -260,7 +260,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                   key={`${index}-${paragraph.slice(0, 8)}`}
                   className="group flex items-start gap-1.5 border-l border-amber/30 bg-ink-900/60 px-2 py-1.5"
                 >
-                  <span className="mt-0.5 shrink-0 font-mono text-[9px] text-muted/70">{index + 1}</span>
+                  <span className="mt-0.5 shrink-0 font-mono text-[9px] text-muted">{index + 1}</span>
                   <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[12.5px] leading-5 text-paper/85">
                     {paragraph}
                   </p>

@@ -560,7 +560,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
           </div>
         ) : null}
         {!recording && !url ? (
-          <div className="pointer-events-none absolute left-4 top-3 flex items-center gap-2 font-mono text-[10px] tracking-wider text-muted/70">
+          <div className="pointer-events-none absolute left-4 top-3 flex items-center gap-2 font-mono text-[10px] tracking-wider text-muted">
             <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70">{QQ_TEXT.record}</span>
             <span>
               {w} × {h}
