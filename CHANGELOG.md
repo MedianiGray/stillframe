@@ -1,13 +1,24 @@
 # 变更记录
 
-## v0.4 第二十一批：安卓壳其实一直在 CI 上真编，别再写「未编译验证」了（2026-11-29）
+## v0.4 第二十一批：摘掉 continue-on-error，才发现安卓壳一直编不过（2026-11-29）
 
-### 查：连续六次 `assembleDebug` 都是绿的
+### 查：六次「success」是假的，`assembleDebug` 每次都失败
 
-- 之前文档一直写「本机无 JDK/SDK，安卓壳未编译验证」，而 `ci.yml` 里其实有独立 job（`ubuntu-latest` + JDK 17 + Android SDK 34 + Gradle 8.7）每次推送都跑 `gradle assembleDebug`。逐次查了最近 6 次 CI 的 job 步骤：`51d69ee / ccb2808 / 5bd92e9 / 9ed7436 / 56411de / 98c7c2a` 全部 `Gradle build = success`——包括补了 `showSelf` 的那一笔。所以「能编出 APK」早就成立，只是被 `continue-on-error: true` 遮住，也没人去看 job 明细。
-- 改法：拿掉安卓 `Gradle build` 的 `continue-on-error`（`setup-android` 上游偶发下载失败仍保留），真编不过就该红；同时 `desktop` 的 `cargo check` 也一并改成硬判据（同样连续成功）。
-- 顺手加两段：安卓 job 在 Gradle 之前先跑 `node tools/android-precheck.mjs`（Kotlin 少一个 bridge 方法照样编译通过，编译器抓不到这类静默失效）；Gradle 之后把 `app-debug.apk` 作为 `stillframe-android-debug` 工件上传，保留 14 天——以后想验可以下载真机装。
-- 文档口径同步：`README.md` 构建状态与限制、`android/README.md`「验证到哪一步了」、`UPGRADE-PLAN.md` G11 行（单测 67 条 / 9 文件、CI 五个 job、自检与端到端清单）。
+- 文档一直写「本机无 JDK/SDK，安卓壳未编译验证」，而 `ci.yml` 里早就有独立 job（`ubuntu-latest` + JDK 17 + Android SDK 34 + Gradle 8.7）在跑 `gradle assembleDebug`。我去查了最近 6 次 run 的步骤结论，全是 `success`——于是顺手把 `continue-on-error` 摘掉，想让它变成真判据。
+- 摘掉后的第一次 run（`57870af`）立刻红：`Gradle build` 失败。回去看日志才明白**之前的 `success` 是被 `continue-on-error` 记录出来的**——步骤实际失败，conclusion 仍报 success。也就是说，「六次都绿」这个结论本身就是错的，安卓壳从来没编过。
+- 真实报错（`CaptureService.kt:43` / `46`：`Unresolved reference: RESULT_CANCELED / RESULT_OK`；`PinOverlay.kt:43`：`Unresolved reference: requestOverlayPermission`）：
+  - `CaptureService` 里用的是顶层 `RESULT_OK`，Kotlin 不认，写成 `Activity.RESULT_OK` 才对。
+  - `PinOverlay` 的构造参数类型是 `Activity`，而没权限时调的 `requestOverlayPermission()` 是 `MainActivity` 上的方法，`Activity` 上没有——改成 `MainActivity`。
+- 这两个是「从没编译过」的典型残留：写的时候看着合理，只要没人真编就永远不会暴露。
+
+### 改：安卓变硬判据，桌面 Linux 检查退回参考
+
+- 安卓 `Gradle build` 去掉 `continue-on-error`（`setup-android` 的上游下载偶发失败仍保留），真编不过就红；并在 Gradle 之前跑 `node tools/android-precheck.mjs`（Kotlin 少一个 bridge 方法照样能过编译，编译器抓不到这类静默失效），之后把 `app-debug.apk` 作为 `stillframe-android-debug` 工件上传，保留 14 天。
+- `desktop` 的 `cargo check` 退回 `continue-on-error: true`，并把注释写清楚：这个壳是 Windows 专用，Linux 上会因麦克风函数（Windows 专属实现）报 `E0425 can not find function pick_microphone / microphone_works`，属平台差异；桌面壳的真判据是本机 Windows 的 `build.cmd` 与真机验收，不是这台 ubuntu runner。
+
+### 记：教训
+
+`continue-on-error: true` 会把「实际失败」记成 `success`，看 job 列表永远一片绿。要用它就得清楚它在骗人；不想被骗就别用。
 
 
 ## v0.4 第二十批：插件到编辑台那一跳，第一次真的走通（2026-11-29）

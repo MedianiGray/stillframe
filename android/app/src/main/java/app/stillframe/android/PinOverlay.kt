@@ -21,8 +21,12 @@ import android.widget.ImageView
  * 贴图悬浮窗：对应 QQ 截图里的「贴图」。
  * 需要 SYSTEM_ALERT_WINDOW 权限，没授权就先去设置页。
  * 拖动移动，双击关闭。
+ *
+ * 构造参数是 MainActivity 而不是 Activity：没权限时要调 activity.requestOverlayPermission()
+ * 去设置页，那是 MainActivity 上的方法，写成 Activity 会编译不过（曾因此整条安卓 CI 一直红灯，
+ * 只是被 continue-on-error 盖住）。
  */
-class PinOverlay(private val activity: Activity) {
+class PinOverlay(private val activity: MainActivity) {
 
     companion object {
         fun decode(dataUrl: String): Bitmap? = try {

@@ -79,7 +79,8 @@ android/
 
 ## 验证到哪一步了
 
-- **编译：CI 每次都在真编。** `ci.yml` 里有独立 job（`ubuntu-latest` + JDK 17 + Android SDK 34 + Gradle 8.7），每次推送都跑 `gradle assembleDebug`，连续 6 次成功，产物 `app-debug.apk` 以 `stillframe-android-debug` 工件上传（保留 14 天）。所以「能编出 APK」是每次提交都在验的事实，不是推测。
+- **编译：CI 上真跑 `gradle assembleDebug`**（`ubuntu-latest` + JDK 17 + Android SDK 34 + Gradle 8.7），失败即红，产物 `app-debug.apk` 作为 `stillframe-android-debug` 工件上传（保留 14 天）。
+- **2026-11-29 的教训**：这个 job 之前挂了 `continue-on-error: true`，于是「步骤失败」也被记成 `success`，看上去一直是绿的。把这条摘掉后第一次就红了，日志里四个 Kotlin 错误：`CaptureService` 用了顶层的 `RESULT_OK / RESULT_CANCELED`（Kotlin 不认，要写 `Activity.RESULT_OK`），`PinOverlay` 构造参数是 `Activity` 却调了 `MainActivity` 上的 `requestOverlayPermission()`。都已修，之后 CI 才真正开始为这一端把关。
 - **没验的：真机行为。** 本机既没有 JDK/SDK 也没有 Android 设备。MediaProjection 授权弹窗、前台服务常驻通知、悬浮窗拖动与双击关闭、Android 14 取投影的先后时序，这些只能上手机才知道。代码按 Android 14 规则写（先 `startForeground` 再 `getMediaProjection`、注册 `MediaProjection.Callback`），首次真机若报 API 变更，按 Gradle 提示调整 `compileSdk` / AGP 版本。
 
 ## 不装 SDK 也能跑的自检
