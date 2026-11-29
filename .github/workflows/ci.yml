@@ -68,10 +68,9 @@ jobs:
           workspaces: desktop
       - name: cargo check
         run: cargo check --manifest-path desktop/Cargo.toml
-        # 只作参考，不当判据：这个壳是 Windows 专用，Linux 上会因为
-        # 麦克风相关函数（Windows 专属实现）而报 E0425，属于平台差异不是缺陷。
-        # 真正的编译判据在本机 Windows 构建（build.cmd）与真机验收。
-        continue-on-error: true
+        # 硬判据。Linux 上没有 dshow，麦克风两个函数有 #[cfg(not(windows))] 空实现兜底，
+        # 所以这里能真编过——它把关的是全仓 Rust 的类型与借用，不是 Windows 行为
+        # （行为判据在本机 build.cmd 与真机验收）。
 
   recorder:
     name: Recorder pipeline (real ffmpeg encode)

@@ -11,10 +11,14 @@
   - `PinOverlay` 的构造参数类型是 `Activity`，而没权限时调的 `requestOverlayPermission()` 是 `MainActivity` 上的方法，`Activity` 上没有——改成 `MainActivity`。
 - 这两个是「从没编译过」的典型残留：写的时候看着合理，只要没人真编就永远不会暴露。
 
-### 改：安卓变硬判据，桌面 Linux 检查退回参考
+### 改：两端都变硬判据
 
-- 安卓 `Gradle build` 去掉 `continue-on-error`（`setup-android` 的上游下载偶发失败仍保留），真编不过就红；并在 Gradle 之前跑 `node tools/android-precheck.mjs`（Kotlin 少一个 bridge 方法照样能过编译，编译器抓不到这类静默失效），之后把 `app-debug.apk` 作为 `stillframe-android-debug` 工件上传，保留 14 天。
-- `desktop` 的 `cargo check` 退回 `continue-on-error: true`，并把注释写清楚：这个壳是 Windows 专用，Linux 上会因麦克风函数（Windows 专属实现）报 `E0425 can not find function pick_microphone / microphone_works`，属平台差异；桌面壳的真判据是本机 Windows 的 `build.cmd` 与真机验收，不是这台 ubuntu runner。
+- 安卓 `Gradle build` 去掉 `continue-on-error`（`setup-android` 的上游下载偶发失败仍保留）；并在 Gradle 之前跑 `node tools/android-precheck.mjs`（Kotlin 少一个 bridge 方法照样能过编译，编译器抓不到这类静默失效），之后把 `app-debug.apk` 作为 `stillframe-android-debug` 工件上传，保留 14 天。
+- 桌面 `cargo check` 也去掉遮蔽，但不是靠「平台差异」糊过去：给 `pick_microphone` / `microphone_works` 补了 `#[cfg(not(windows))]` 空实现（Linux 没有 dshow，就当没麦克风）。这样 Linux 上的检查真能过，它把关的是全仓 Rust 的类型与借用，行为仍由本机 `build.cmd` 与真机验收负责。
+
+### 验：真绿了
+
+- run `46214752132`（commit `39a3e0c`）五个 job 全绿。安卓 job 里 `Gradle build = success`（此时已无 `continue-on-error`）、`Upload APK = success`；把工件拉下来解开，`app-debug.apk` **13,422,770 字节**，可见 `assets/www` 那 11.5 MB 前端确实被打进去了，不是空壳。
 
 ### 记：教训
 

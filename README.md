@@ -128,7 +128,7 @@ Android 壳用 `WebView` 加载 `assets/www/index.html` 并注入 `AndroidBridge
 
 为什么不做「全页长截图」：插件只能 `captureVisibleTab` 截可视区，滚动拼接碰上吸顶导航和懒加载会错位，成功率不如桌面端的自动滚动，这条留在桌面壳里做。细节见 `extension/README.md`。
 
-> **构建状态说明**：网页端 `tsc --noEmit` 零错误、`npm run build` 通过；`desktop/` 已在 Windows 上用 Rust 1.100 + MSVC 编译并真机验收（截图、窗口截图、取字、延时、快捷浮窗、1080p 60 秒录屏、带麦克风录制、系统声、录屏标注进成片）；自动滚动代码完成但 20 屏样本未跑够；录制管线编码侧在 Linux 真跑（90 帧合成画面 → h264 MP4，时长 3.000s、帧数 90 与输入吻合），Windows 真机 1080p×60 秒三轮 27.9–29.0fps、丢帧均 <1%、成片时长为整秒；带麦克风 1080p×30 秒成片 29.933 秒、音画差 66ms；系统声（WASAPI 环回）720p×20 秒成片音轨 19.816 秒、`mean_volume -5.0 dB`，麦克风+系统声两路同时 15 秒成片 15.000 秒、单条 AAC；录屏标注 1280×720×12 秒 5 条标注逐条按时出现、丢帧 0、每帧额外开销约 1.5ms；`android/` 在 CI 的独立 job 里真跑 `gradle assembleDebug`（失败即红，APK 作为工件上传）。此前那个 job 挂着 `continue-on-error`，失败也被记成 success，摘掉后立刻暴露 4 个 Kotlin 编译错误（`CaptureService` 的 `RESULT_OK` 与 `PinOverlay` 的 `requestOverlayPermission`），已修；真机行为仍未验（本机无 JDK/SDK 也无设备）。
+> **构建状态说明**：网页端 `tsc --noEmit` 零错误、`npm run build` 通过；`desktop/` 已在 Windows 上用 Rust 1.100 + MSVC 编译并真机验收（截图、窗口截图、取字、延时、快捷浮窗、1080p 60 秒录屏、带麦克风录制、系统声、录屏标注进成片）；自动滚动代码完成但 20 屏样本未跑够；录制管线编码侧在 Linux 真跑（90 帧合成画面 → h264 MP4，时长 3.000s、帧数 90 与输入吻合），Windows 真机 1080p×60 秒三轮 27.9–29.0fps、丢帧均 <1%、成片时长为整秒；带麦克风 1080p×30 秒成片 29.933 秒、音画差 66ms；系统声（WASAPI 环回）720p×20 秒成片音轨 19.816 秒、`mean_volume -5.0 dB`，麦克风+系统声两路同时 15 秒成片 15.000 秒、单条 AAC；录屏标注 1280×720×12 秒 5 条标注逐条按时出现、丢帧 0、每帧额外开销约 1.5ms；`android/` 在 CI 的独立 job 里真跑 `gradle assembleDebug`（失败即红，APK 作为工件上传）。此前那个 job 挂着 `continue-on-error`，失败也被记成 success，摘掉后立刻暴露 4 个 Kotlin 编译错误（`CaptureService` 的 `RESULT_OK` 与 `PinOverlay` 的 `requestOverlayPermission`），已修，run `46214752132` 真绿、`app-debug.apk` 13.4 MB；桌面 `cargo check` 在 CI 上同为硬判据（Linux 无 dshow，麦克风两函数补了 `#[cfg(not(windows))]` 空实现），真机行为仍未验（本机无 JDK/SDK 也无设备）。
 
 ## 验收与自检
 

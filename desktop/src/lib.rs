@@ -1264,6 +1264,18 @@ fn pick_microphone(ffmpeg: &str) -> Option<String> {
     None
 }
 
+/// 非 Windows 平台没有 dshow，直接当没有麦克风。
+/// 加上这个空实现，CI 的 Linux `cargo check` 才能真编过（此前它一直红，被 `continue-on-error` 盖着）。
+#[cfg(not(windows))]
+fn pick_microphone(_ffmpeg: &str) -> Option<String> {
+    None
+}
+
+#[cfg(not(windows))]
+fn microphone_works(_ffmpeg: &str, _device: &str) -> bool {
+    false
+}
+
 /// 麦克风能不能真采：空编码跑 0.4 秒。设备被别的程序独占时这里失败，
 /// 那就当没有麦克风——不能让整段录制因为音频起不来。
 #[cfg(windows)]
