@@ -35,6 +35,9 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
   const targetRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const syncLock = useRef(false);
+  const unlockTimer = useRef<number | null>(null);
+  /** 重译后要恢复的滚动比例；文本一换 scrollTop 会被浏览器的重新排版冲掉。 */
+  const keepRatio = useRef<{ source: number; target: number } | null>(null);
   /**
    * 预览不走 dataURL：4K / 长图 encode 一次 PNG 要临时吃几百兆（和编辑台同一个坑），
    * 这里只需要左栏 300px 宽的那点像素，画布按显示尺寸直绘即可。
@@ -58,7 +61,11 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
   const ready = providerReady(settings);
   const glossaryCount = Object.keys(glossary).length;
 
-  /** 双栏同步滚动：按滚动比例对齐，用锁避免来回触发。 */
+  /**
+   * 双栏同步滚动：按滚动比例对齐。
+   * 锁不能用一帧就放：程序化赋值触发的 scroll 事件往往在下一帧之后才到，
+   * 那时锁已开，两侧就会互相推、抖一下。改成 160ms 限时锁，重排期间都按住。
+   */
   const syncScroll = (from: 'source' | 'target') => {
     if (syncLock.current) return;
     const fromEl = from === 'source' ? sourceRef.current : targetRef.current;
@@ -69,8 +76,38 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
     if (fromMax <= 0 || toMax <= 0) return;
     syncLock.current = true;
     toEl.scrollTop = (fromEl.scrollTop / fromMax) * toMax;
-    requestAnimationFrame(() => {
+    if (unlockTimer.current !== null) window.clearTimeout(unlockTimer.current);
+    unlockTimer.current = window.setTimeout(() => {
       syncLock.current = false;
+      unlockTimer.current = null;
+    }, 160);
+  };
+
+  const ratioOf = (el: HTMLTextAreaElement | null) => {
+    if (!el) return 0;
+    const max = el.scrollHeight - el.clientHeight;
+    return max > 0 ? el.scrollTop / max : 0;
+  };
+
+  /** 等 React 把新文本灌进 textarea 之后再按比例放回原位置，否则会被重排冲掉。 */
+  const restoreRatios = (keep: { source: number; target: number }) => {
+    syncLock.current = true;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        for (const [el, ratio] of [
+          [sourceRef.current, keep.source],
+          [targetRef.current, keep.target],
+        ] as const) {
+          if (!el) continue;
+          const max = el.scrollHeight - el.clientHeight;
+          el.scrollTop = max > 0 ? ratio * max : 0;
+        }
+        if (unlockTimer.current !== null) window.clearTimeout(unlockTimer.current);
+        unlockTimer.current = window.setTimeout(() => {
+          syncLock.current = false;
+          unlockTimer.current = null;
+        }, 160);
+      });
     });
   };
 
@@ -88,6 +125,7 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
   };
 
   const run = async () => {
+    const keep = { source: ratioOf(sourceRef.current), target: ratioOf(targetRef.current) };
     setBusy(true);
     setTranslated('');
     try {
@@ -101,6 +139,7 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
       setStage('翻译中');
       const result = await translateText(ocr.text, { ...settings, translateTarget: target }, glossary);
       setTranslated(result.text);
+      restoreRatios(keep);
       toast(`已用 ${result.provider} 完成翻译`, 'ok');
     } catch (error) {
       toast(error instanceof Error ? error.message : '翻译失败', 'warn');

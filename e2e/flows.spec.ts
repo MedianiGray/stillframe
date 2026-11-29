@@ -1,4 +1,4 @@
-﻿import { expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -163,4 +163,75 @@ test('粘贴链路：Ctrl+V 把剪贴板里的图接进标注台', async ({ page
 
   // 进到标注台才有保存按钮：说明图真的被接住了
   await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 30_000 });
+});
+
+test('译屏链路：换接口重译后，两侧滚动位置按比例保住', async ({ page }) => {
+  // 译文用假接口造长文本才撑得出滚动条；接口地址走路由拦截，不出网
+  const MOCK = 'https://mock-translate.test/v1';
+  const LONG = Array.from({ length: 40 }, (_, i) => `第 ${i + 1} 行译文：实训室机柜端口与网段说明。`).join('\n');
+  await page.route('https://mock-translate.test/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ choices: [{ message: { content: LONG } }] }),
+    }),
+  );
+  await page.addInitScript((endpoint) => {
+    localStorage.setItem(
+      'stillframe.settings.v1',
+      JSON.stringify({
+        autoSaveEnabled: false,
+        translateProvider: 'openai',
+        translateEndpoint: endpoint,
+        translateKey: 'e2e-key',
+        translateModel: 'gpt-4o-mini',
+        translateTarget: 'zh',
+      }),
+    );
+  }, MOCK);
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '译屏', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '捕捉台 · 译屏' })).toBeVisible();
+  const input = page.getByTestId('open-image-input');
+  await input.waitFor({ state: 'attached' });
+  await input.setInputFiles(SAMPLE);
+
+  const runButton = page.getByRole('button', { name: /识别并翻译/ });
+  await expect(runButton).toBeVisible({ timeout: 30_000 });
+  await runButton.click();
+
+  const areas = page.locator('textarea');
+  await expect(areas.nth(1)).toHaveValue(/第 40 行译文/, { timeout: 90_000 });
+
+  const read = () =>
+    page.evaluate(() => {
+      const els = Array.from(document.querySelectorAll('textarea'));
+      return els.map((el) => {
+        const max = el.scrollHeight - el.clientHeight;
+        return max > 0 ? el.scrollTop / max : -1;
+      });
+    });
+
+  // 两侧都推到 60%；没有滚动条的那一侧记 -1，后面跳过
+  await page.evaluate(() => {
+    for (const el of Array.from(document.querySelectorAll('textarea'))) {
+      const max = el.scrollHeight - el.clientHeight;
+      if (max > 0) el.scrollTop = max * 0.6;
+      el.dispatchEvent(new Event('scroll', { bubbles: true }));
+    }
+  });
+  await page.waitForTimeout(400);
+  const beforeRatio = await read();
+  expect(beforeRatio.some((value) => value > 0.3)).toBe(true);
+
+  // 再点一次：等同「换了接口或模型后重译」，位置不该被冲回顶部
+  await runButton.click();
+  await expect(runButton).toBeEnabled({ timeout: 90_000 });
+  await page.waitForTimeout(500);
+  const afterRatio = await read();
+  for (let i = 0; i < beforeRatio.length; i += 1) {
+    if (beforeRatio[i] < 0) continue;
+    expect(Math.abs(afterRatio[i] - beforeRatio[i]), `第 ${i + 1} 个文本框的滚动比例`).toBeLessThan(0.12);
+  }
 });
