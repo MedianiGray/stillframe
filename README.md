@@ -132,7 +132,7 @@ Android 壳用 `WebView` 加载 `assets/www/index.html` 并注入 `AndroidBridge
 
 ## 验收与自检
 
-改完想让「它到底还能不能用」有个明确答案，跑这三层：
+改完想让「它到底还能不能用」有个明确答案，跑这五层：
 
 ```bash
 # 1) 前端：类型、单测、构建
@@ -152,6 +152,10 @@ node tools\shell-selfcheck.mjs --windows=quick
 node tools\shell-probe.mjs --flow=snap             # 交互级：全屏→抓帧→拖框→双击→标注台
 node tools\shell-probe.mjs --flow=record           # 交互级：录屏→框选→面板→等 REC→录 6 秒→结束
 node tools\shell-shots.mjs --out=./shots --only=snap,set,ocr,record,quick,pin  # 逐模块拍界面
+
+# 5) 不需要编译器/不依赖桌面的两支
+node tools\extension-check.mjs    # 扩展：静态查 manifest 与图标尺寸，再用 Chromium 真装一次打开 popup
+node tools\android-precheck.mjs   # 安卓壳：桥接方法对账、assets 与 dist 同批、Manifest 与包名版本
 ```
 
 几个真会踩到的点，写在这里省下一次排查：
@@ -334,7 +338,7 @@ OCR 用 tesseract.js 的单例 worker，换语言时 terminate 重建，避免 w
 升级范围、技术方案、排期与验收口径见 **[docs/UPGRADE-PLAN.md](docs/UPGRADE-PLAN.md)**（同一内容的 Word 版在 `docs/Stillframe-升级项目书-v1.0.docx`）。当前排期：
 
 - [ ] v0.2 可用性补齐（第 1–6 周）：桌面落盘、Alt 吸附与等比、贴图管理、识图段落（已完成主体，剩 E2E；见 [CHANGELOG.md](CHANGELOG.md)）
-- [x] 长截图自动滚动（桌面壳注入滚轮 + 逐帧拼接 + 到底判定）
+- [ ] 长截图自动滚动（桌面壳注入滚轮 + 逐帧拼接 + 到底判定）——**半通**：重叠判定、`capture_region` 抓帧、失败回退手动追加都已就位；注入侧在本机无法闭环（桌面被多个置顶窗口占满，注入的滚轮/点击到不了靶场，页面 `mousedown` 计数为 0），UIA `ScrollPattern` 在 Chromium 侧是空实现，见 [docs/UPGRADE-PLAN.md](docs/UPGRADE-PLAN.md) 5.14
 - [ ] v0.3 录制（第 7–14 周）：1080p30 录制直出 MP4（画面链路 1080p 60 秒 28–29fps、丢帧 <1%；麦克风、系统声、标注进成片都已接通，剩 4K 内存峰值与脏矩形优化）
 - [ ] v1.0 发布（第 15–20 周）：三端安装包、双语、性能与测试基线
 - [ ] 标注支持图层顺序与自由变换
