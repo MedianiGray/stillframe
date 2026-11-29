@@ -117,36 +117,54 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    canvas.width = image.width;
-    canvas.height = image.height;
+    /**
+     * 标注层按「屏幕上真实像素」建画布，不再跟原图一样大。
+     * 4K 图在原尺寸叠一张 3840×2160 的画布要多占 33 MB 显存，合成器还要按 4K 铺瓦片；
+     * 而这一层只是给人看的预览，导出走 `compose()` 另有全尺寸画布，画质不受影响。
+     * 坐标仍是图片坐标系：用 setTransform 把绘制按缩放比映射过去，指针命中本来就走 boundingRect。
+     */
+    const boxW = box.w || image.width;
+    const boxH = box.h || image.height;
+    const dpr = window.devicePixelRatio || 1;
+    const backW = Math.max(1, Math.round(boxW * dpr));
+    const backH = Math.max(1, Math.round(boxH * dpr));
+    if (canvas.width !== backW || canvas.height !== backH) {
+      canvas.width = backW;
+      canvas.height = backH;
+    }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const sx = backW / image.width;
+    const sy = backH / image.height;
+    ctx.setTransform(sx, 0, 0, sy, 0, 0);
+    ctx.clearRect(0, 0, image.width, image.height);
     const list = draft ? [...viewAnnotations, draft] : viewAnnotations;
     drawAnnotations(ctx, list, { mosaicSource: base });
     // 选中态：虚线框 + 四角小勾，让人一眼看出"这一条现在能被拖"
     const selected = selectedId ? list.find((item) => item.id === selectedId) : null;
     if (selected) {
       const b = annotationBounds(selected);
+      // 这些尺寸是按屏幕看的，换算回图片坐标再画，免得 4K 缩到 960px 时线细得看不见
+      const unit = image.width / boxW;
       ctx.save();
       ctx.strokeStyle = '#12B7F5';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+      ctx.lineWidth = 1.5 * unit;
+      ctx.setLineDash([6 * unit, 4 * unit]);
+      ctx.strokeRect(b.x - 4 * unit, b.y - 4 * unit, b.w + 8 * unit, b.h + 8 * unit);
       ctx.setLineDash([]);
-      const tick = 5;
+      const tick = 5 * unit;
       ctx.fillStyle = '#12B7F5';
       for (const [x, y] of [
-        [b.x - 4, b.y - 4],
-        [b.x + b.w + 4, b.y - 4],
-        [b.x - 4, b.y + b.h + 4],
-        [b.x + b.w + 4, b.y + b.h + 4],
+        [b.x - 4 * unit, b.y - 4 * unit],
+        [b.x + b.w + 4 * unit, b.y - 4 * unit],
+        [b.x - 4 * unit, b.y + b.h + 4 * unit],
+        [b.x + b.w + 4 * unit, b.y + b.h + 4 * unit],
       ]) {
         ctx.fillRect(x - tick / 2, y - tick / 2, tick, tick);
       }
       ctx.restore();
     }
-  }, [viewAnnotations, draft, base, image, selectedId]);
+  }, [viewAnnotations, draft, base, image, selectedId, box]);
 
   const toImagePoint = useCallback(
     (event: ReactPointerEvent<HTMLCanvasElement>): Point => {

@@ -1,5 +1,12 @@
 # 变更记录
 
+## v0.4 第二十八批：标注层按屏幕像素建画布（4K 不再铺一张 3840×2160 的透明层）（2026-11-29）
+
+- 编辑台的标注层原来和原图一样大（4K 就是 3840×2160 透明画布，33 MB 显存，合成器还要按 4K 铺瓦片）。它只是预览层，导出另有全尺寸 `compose()`；改成按显示尺寸 × devicePixelRatio 建画布，用 `setTransform` 把绘制映射到图片坐标系——指针命中本来就走 boundingRect，逻辑不用动。
+- 选中框、虚线间距、四角小勾按「屏幕像素」换算回图片坐标（`unit = image.width / boxW`），4K 缩到 960px 显示时线宽不会细成一条。
+- 实测（干净重开壳，连续采样）：空闲 **351 MB**；3840×2160 PNG 进编辑台峰值 **620.1 MB**（WebView2 589.7 / 壳 30.4），**4K 带来的增量 270 MB**（上一轮同口径是 281 MB）。峰值基本没动——大头是 4K 解码缓冲与合成器瓦片，不是标注层；这一刀换来的是常驻显存与 GPU 压力下降。
+- E2E「标注微调」单跑 **29.1s** 通过（拖动/方向键/删除三个断言都在），说明缩放后的命中与绘制对得上。
+
 ## v0.4 第二十七批：安装包从「只有文档」到「装得上、跑起来、卸得掉」（2026-11-29）
 
 - CI 的 `windows-installer` 首跑失败在 `beforeBuildCommand`：runner 上 `npm --prefix ..` 解析成 `D:\a\stillframe\package.json`（ENOENT）。改为前端在前一步 `npm run build`，并用新增的 `desktop/tauri.build.json`（只覆盖 `beforeBuildCommand: ""`）跑 `cargo tauri build --bundles nsis --config tauri.build.json`，其余配置仍读 `tauri.conf.json`。重跑 success。
