@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Annotation, AnnotationKind, Point, Rect } from '../lib/types';
 import { drawAnnotations, rectFromPoints } from '../lib/annotate';
+import { constrainPoint } from '../lib/snap';
 import { canvasToBlob, copyBlobToClipboard, makeThumbnail, timestampName } from '../lib/image';
 import { putShot } from '../lib/storage';
 import { describeSave, saveBlob } from '../lib/save';
@@ -133,11 +134,20 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   const handleMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     if (!drag) return;
-    const point = toImagePoint(event);
+    const raw = toImagePoint(event);
+    // QQ 的两条修饰键行为：Alt 吸附直线（线条工具）、Shift 等比（形状与线条）。
+    const mods = { alt: event.altKey, shift: event.shiftKey };
+    const point = constrainPoint(drag.start, raw, drag.kind, mods);
+    const locked = drag.kind === 'arrow' || drag.kind === 'pen' ? mods.alt || mods.shift : mods.shift;
     const rect: Rect = rectFromPoints(drag.start, point);
 
     switch (drag.kind) {
       case 'pen':
+        if (locked) {
+          // 按住修饰键时直接拉成一条直线，不再追加轨迹点。
+          setDraft({ id: 'draft', kind: 'pen', color, weight, points: [drag.start, point] });
+          break;
+        }
         setDraft((prev) =>
           prev && prev.kind === 'pen'
             ? { ...prev, points: [...prev.points, point] }
@@ -307,6 +317,9 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
             {size.w} × {size.h}
           </span>
           <span className="text-muted/50">{QQ_TEXT.operTip}</span>
+          <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/60">
+            按住 Alt 吸附直线 · Shift 等比
+          </span>
         </div>
 
         {textDraft ? (

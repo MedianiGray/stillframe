@@ -84,7 +84,7 @@
 | G2 | 桌面录屏 | 稳定 30 帧，成片可直接播放与转发 | 原生连续抓帧约 3 至 5 帧，输出 WebM | P0 |
 | G3 | 桌面自动保存 | 截图后静默写入设定目录，命名规则可配 | 走浏览器下载或目录授权，桌面 WebView 中不可用 | P1 |
 | G4 | 贴图交互 | 多张贴图、等比缩放、数量上限提示 | 单窗置顶，缺少等比缩放与数量管理 | P1 |
-| G5 | 标注细节 | Alt 吸附直线、Shift 等比、文字样式、重做栈 | 自由框选；撤销可用，重做仅有快捷键分支 | P1 |
+| G5 | 标注细节 | Alt 吸附直线、Shift 等比、文字样式、重做栈 | Alt 吸附直线与 Shift 等比已落地（`src/lib/snap.ts`，5 条单测）；撤销/重做栈可用；文字字号已有五档选择，行距仍是固定倍数 | P1 |
 | G6 | 滤镜观感 | 自有图像引擎，十二种风格差异明显 | Canvas filter 加压暗着色近似 | P2 |
 | G7 | 识图与翻译版面 | 按段落还原、双栏对照、可转为在线文档 | 纯文本结果，段间关系丢失；翻译为整段替换 | P1 |
 | G8 | 移动端抓屏 | 框选即录、悬浮贴图、分享到聊天应用 | MediaProjection 基础链路与悬浮窗已接通，交互粗糙 | P1 |
@@ -176,8 +176,15 @@
 - 取字面板新增「译屏」直达翻译，省去退回主界面重选模式。
 - 验收方法记录：本机 125% 缩放，PrintWindow 截图前必须 `SetProcessDpiAwareness`，否则位图只覆盖逻辑尺寸（1194×818），会把正常布局误判为右侧溢出。
 
-**v0.3 录制第一批：桌面原生 30 帧管线（2026-11-27）**
+**v0.5 标注修饰键交付（2026-12-01）**
 
+- 交付物：`src/lib/snap.ts`（`constrainToAxis` / `constrainToSquare` / `constrainToOctant` / `constrainPoint`）、`tests/snap.test.ts`、`Editor.tsx` 的 `handleMove` 分流与左上角常驻提示。
+- 语义：Alt 把线条吸附到水平／垂直轴；Shift 让形状变正方、正圆，让线条吸附到 45° 八向；Alt 不作用于形状工具（QQ 无对应语义，且会与等比冲突）。
+- 证据：前端单测 37 → 42 全绿，`npm run typecheck` 0 错，`npm run build` 通过（`main-DNC_WIpZ.js` 289.35 kB / gzip 94.17 kB）。
+- 未验：吸附阈值 1.5 像素是否跟手，需在有 GUI 抓屏源的机器上用真实鼠标拖拽验收；本轮只算代码与单测闭环，不算真机验收。
+- 未做：文字行距控件、装饰线虚线样式（字号五档已有）。
+
+**v0.3 录制第一批：桌面原生 30 帧管线（2026-11-27）**
 - 交付物：`desktop/src/recorder.rs`（FFmpeg 编码器 + `crop_rgba`）、`start_recording` / `stop_recording` 两条命令、前端桌面分支（`nativeStartRecording` / `nativeStopRecording`，`RecordPanel` 原生走 30 帧并显示 `秒 · fps · 帧数`）、README / CHANGELOG / ARCHITECTURE 同步。
 - 设计取舍：先抓一帧量尺寸并当首帧，首帧到了才开编码；选区宽高偶数化；掉帧不补、只如实计数；显式 `-an`，音频下一批。
 - 已验（Linux）：90 帧合成画面 → `ffprobe` 核对 h264 / 320×240 / `nb_frames=90` / `duration=3.000000`，裁剪长度与预期一致。
