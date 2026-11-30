@@ -1,3 +1,4 @@
+import { errText } from '../lib/errors';
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, Download, Trash2, X } from 'lucide-react';
 import { getShot, listShots, deleteShot, clearShots } from '../lib/storage';
@@ -20,7 +21,7 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
     try {
       setItems(await listShots());
     } catch (error) {
-      toast(error instanceof Error ? error.message : '读取图库失败', 'warn');
+      toast(errText(error, '读取图库失败'), 'warn');
     }
   }, [toast]);
 

@@ -1,3 +1,4 @@
+import { errText } from '../lib/errors';
 import { useEffect, useState } from 'react';
 import { FolderOpen, Save, Trash2 } from 'lucide-react';
 import type { Settings, TranslateProvider } from '../lib/settings';
@@ -48,7 +49,7 @@ export function SettingsView({ settings, onSave }: SettingsViewProps) {
       setAutostart(next);
       toast(next ? '已设为开机自启：登录后拉起快捷浮窗' : '已取消开机自启', 'ok');
     } catch (error) {
-      toast(error instanceof Error ? error.message : '设置开机自启失败', 'warn');
+      toast(errText(error, '设置开机自启失败'), 'warn');
       // 写失败就别假装成功，回读一次真实状态
       void nativeAutostartEnabled().then(setAutostart);
     }
@@ -64,7 +65,7 @@ export function SettingsView({ settings, onSave }: SettingsViewProps) {
       setDirName(name);
       toast(`已授权目录「${name}」，导出时会自动写入`, 'ok');
     } catch (error) {
-      toast(error instanceof Error ? error.message : '目录授权失败', 'warn');
+      toast(errText(error, '目录授权失败'), 'warn');
     }
   };
 

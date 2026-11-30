@@ -1,3 +1,4 @@
+import { errText } from './lib/errors';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Keyboard, X } from 'lucide-react';
 import { Rail } from './components/Rail';
@@ -197,7 +198,7 @@ export default function App() {
                   if (pinned) return;
                 } catch (error) {
                   // 桌面壳拒绝（例如到了 20 张上限）时如实提示，不再静默退回页内贴图。
-                  toast(error instanceof Error ? error.message : QQ_TEXT.nailLimit, 'warn');
+                  toast(errText(error, QQ_TEXT.nailLimit), 'warn');
                   return;
                 }
                 setPins((prev) => {

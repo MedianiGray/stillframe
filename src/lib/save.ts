@@ -1,3 +1,4 @@
+import { errText } from './errors';
 import { downloadBlob } from './image';
 import { hostKind, nativeSave, nativeWriteShot } from './desktop';
 import { writeToDirectory } from './autosave';
@@ -49,7 +50,7 @@ export async function saveBlob(blob: Blob, filename: string, mode: SaveMode): Pr
       return {
         ok: false,
         via: 'failed',
-        message: error instanceof Error ? error.message : '系统保存失败',
+        message: errText(error, '系统保存失败'),
       };
     }
   }

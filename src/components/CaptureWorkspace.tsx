@@ -1,3 +1,4 @@
+import { errText } from '../lib/errors';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Crop, ImagePlus, Languages, ScanText, ScrollText, ShieldAlert, Timer, Video } from 'lucide-react';
 import type { Rect, ToolMode } from '../lib/types';
@@ -102,7 +103,7 @@ export function CaptureWorkspace({
       } catch (error) {
         if (attempt === 1) {
           toast(
-            error instanceof Error ? `窗口没能自动亮回来：${error.message}` : '窗口没能自动亮回来，请点任务栏里的 Stillframe',
+            `窗口没能自动亮回来：${errText(error, '请点任务栏里的 Stillframe')}`,
             'warn',
           );
         } else {
@@ -121,7 +122,7 @@ export function CaptureWorkspace({
     try {
       await nativeHideSelf();
     } catch (error) {
-      toast(error instanceof Error ? `隐藏窗口失败：${error.message}` : '隐藏窗口失败，画面里可能带着本窗口', 'warn');
+      toast(`隐藏窗口失败：${errText(error, '画面里可能带着本窗口')}`, 'warn');
     }
     await new Promise((resolve) => setTimeout(resolve, 180));
     // 看门狗：抓屏若卡住（DXGI 无响应），finally 永远不会跑到，窗口就会一直藏着
@@ -147,7 +148,7 @@ export function CaptureWorkspace({
       setWindows(visible);
       setWindowId((current) => (current && visible.some((row) => row.id === current) ? current : visible[0]?.id ?? null));
     } catch (error) {
-      toast(error instanceof Error ? error.message : '读窗口列表失败', 'warn');
+      toast(errText(error, '读窗口列表失败'), 'warn');
     } finally {
       setWindowsBusy(false);
     }
@@ -169,7 +170,7 @@ export function CaptureWorkspace({
       if (mode === 'snap') setState({ kind: 'edit', image, rect });
       else setState(mode === 'ocr' ? { kind: 'ocr', image } : { kind: 'translate', image });
     } catch (error) {
-      toast(error instanceof Error ? error.message : '窗口截图失败', 'warn');
+      toast(errText(error, '窗口截图失败'), 'warn');
     } finally {
       setLoading(false);
     }
@@ -188,7 +189,7 @@ export function CaptureWorkspace({
       else if (mode === 'translate') setState({ kind: 'translate', image });
       else setState({ kind: 'edit', image, rect });
     } catch (error) {
-      toast(error instanceof Error ? error.message : '这张图读不出来', 'warn');
+      toast(errText(error, '这张图读不出来'), 'warn');
     } finally {
       setLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -231,7 +232,7 @@ export function CaptureWorkspace({
       return display.id;
     } catch (error) {
       toast(
-        error instanceof Error ? `没能铺满屏幕，改为窗口内框选：${error.message}` : '没能铺满屏幕，改为窗口内框选',
+        `没能铺满屏幕，改为窗口内框选：${errText(error, '原因不明')}`,
         'warn',
       );
       return undefined;
@@ -281,7 +282,7 @@ export function CaptureWorkspace({
     } catch (error) {
       stopSession();
       exitOverlay();
-      const message = error instanceof Error ? error.message : '无法开始捕捉';
+      const message = errText(error, '无法开始捕捉');
       toast(message.includes('Permission') || message.includes('denied') ? '你取消了屏幕授权' : message, 'warn');
     } finally {
       setLoading(false);
@@ -359,7 +360,7 @@ export function CaptureWorkspace({
       const session = await reopenSession(false);
       setState({ kind: 'scroll', image: canvas, rect, session });
     } catch (error) {
-      toast(error instanceof Error ? error.message : '长截图需要再授权一次屏幕捕捉', 'warn');
+      toast(errText(error, '长截图需要再授权一次屏幕捕捉'), 'warn');
     } finally {
       setLoading(false);
     }
@@ -371,7 +372,7 @@ export function CaptureWorkspace({
       const session = await reopenSession(true);
       setState({ kind: 'record', rect, session });
     } catch (error) {
-      toast(error instanceof Error ? error.message : '录屏需要再授权一次屏幕捕捉', 'warn');
+      toast(errText(error, '录屏需要再授权一次屏幕捕捉'), 'warn');
     } finally {
       setLoading(false);
     }

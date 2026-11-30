@@ -1,3 +1,4 @@
+import { errText } from '../../lib/errors';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
@@ -319,7 +320,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
       } catch (error) {
         // Tauri 的 Err(String) 抛回来是裸字符串，不是 Error 实例；
         // 只认 instanceof 会把它换成「无法开始原生录制」，把真正的原因（预检、超时、已在录制）吞掉。
-        toast(error instanceof Error ? error.message : String(error), 'warn');
+        toast(errText(error, '无法开始录制'), 'warn');
       } finally {
         setPreparing(false);
       }
@@ -339,7 +340,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
       setRecording(true);
       toast(audio ? '开始录制，已收录声音' : '开始录制（无声）', 'ok');
     } catch (error) {
-      toast(error instanceof Error ? error.message : '无法开始录制', 'warn');
+      toast(errText(error, '无法开始录制'), 'warn');
     }
   };
 
@@ -363,7 +364,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
         setNativeRecording(false);
         setRecording(false);
         nativeClockRef.current = 0;
-        toast(error instanceof Error ? error.message : '停止录制失败', 'warn');
+        toast(errText(error, '停止录制失败'), 'warn');
       }
       return;
     }
@@ -377,7 +378,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
       session.stop();
       toast('录制完成', 'ok');
     } catch (error) {
-      toast(error instanceof Error ? error.message : '停止录制失败', 'warn');
+      toast(errText(error, '停止录制失败'), 'warn');
     }
   };
 

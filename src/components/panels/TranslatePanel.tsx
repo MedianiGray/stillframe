@@ -1,3 +1,4 @@
+import { errText } from '../../lib/errors';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Copy, Languages, Settings2, Upload, X } from 'lucide-react';
 import type { Settings } from '../../lib/settings';
@@ -144,7 +145,7 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
       restoreRatios(keep);
       toast(`已用 ${result.provider} 完成翻译`, 'ok');
     } catch (error) {
-      toast(error instanceof Error ? error.message : '翻译失败', 'warn');
+      toast(errText(error, '翻译失败'), 'warn');
     } finally {
       setBusy(false);
       setStage('');

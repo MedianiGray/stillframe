@@ -1,3 +1,4 @@
+import { errText } from '../lib/errors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Annotation, AnnotationKind, Point, Rect } from '../lib/types';
@@ -369,7 +370,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
       toast(QQ_TEXT.copyDone, 'ok');
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : '复制失败', 'warn');
+      toast(errText(error, '复制失败'), 'warn');
     } finally {
       setBusy(null);
     }
@@ -388,7 +389,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
       if (result.via !== 'canceled') await persist(blob, filename);
       toast(result.ok ? `${describeSave(result)} · 已存入图库` : describeSave(result), result.ok ? 'ok' : 'warn');
     } catch (error) {
-      toast(error instanceof Error ? error.message : '保存截图失败', 'warn');
+      toast(errText(error, '保存截图失败'), 'warn');
     } finally {
       setBusy(null);
     }

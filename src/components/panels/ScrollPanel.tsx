@@ -1,3 +1,4 @@
+import { errText } from '../../lib/errors';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDownUp,
@@ -109,7 +110,7 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
         toast(`拼接成功，重叠 ${stitched.overlap}px`, 'ok');
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : '追加失败', 'warn');
+      toast(errText(error, '追加失败'), 'warn');
     } finally {
       setBusy(false);
     }
@@ -292,7 +293,7 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
     } catch (error) {
       setShowManual(true);
       outcome = {
-        message: `${error instanceof Error ? error.message : '自动滚动失败'}；已切换为手动追加，滚动后点加号即可`,
+        message: `${errText(error, '自动滚动失败')}；已切换为手动追加，滚动后点加号即可`,
         kind: 'warn',
       };
     } finally {
@@ -343,7 +344,7 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
       downloadBlob(blob, timestampName('stillframe-long', 'png'));
       toast('长截图已保存', 'ok');
     } catch (error) {
-      toast(error instanceof Error ? error.message : '保存失败', 'warn');
+      toast(errText(error, '保存失败'), 'warn');
     } finally {
       setBusy(false);
     }
@@ -356,7 +357,7 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
       await copyBlobToClipboard(blob);
       toast(QQ_TEXT.copyDone, 'ok');
     } catch (error) {
-      toast(error instanceof Error ? error.message : '复制失败', 'warn');
+      toast(errText(error, '复制失败'), 'warn');
     } finally {
       setBusy(false);
     }
