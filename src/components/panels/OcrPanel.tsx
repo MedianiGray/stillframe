@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Languages, ScanText, Save, X } from 'lucide-react';
+import { Copy, FileDown, Languages, ScanText, Save, X } from 'lucide-react';
 import type { Settings } from '../../lib/settings';
-import { recognize, toOcrBlob } from '../../lib/ocr';
+import { recognize, toMarkdown, toOcrBlob } from '../../lib/ocr';
 import { detectContent } from '../../lib/intent';
 import { hostKind, nativeTessdata } from '../../lib/desktop';
-import { makeThumbnail } from '../../lib/image';
+import { makeThumbnail, timestampName } from '../../lib/image';
 import { putShot } from '../../lib/storage';
+import { saveBlob } from '../../lib/save';
 import { useToast } from '../Toasts';
 
 interface OcrPanelProps {
@@ -270,12 +271,26 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
             </span>
             <span>本地识别 · 不上传图片</span>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-1.5">
+          <div className="mt-3 grid grid-cols-3 gap-1.5">
             <button type="button" className="btn" disabled={!text} onClick={copy}>
               <Copy size={14} /> 复制
             </button>
             <button type="button" className="btn" disabled={!text} onClick={save}>
               <Save size={14} /> 存图库
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!text}
+              title="按段落导出 Markdown，可直接贴进文档或转在线文档"
+              onClick={async () => {
+                const source = paragraphs.length > 0 ? paragraphs : [text];
+                const blob = new Blob([toMarkdown(source)], { type: 'text/markdown;charset=utf-8' });
+                const result = await saveBlob(blob, timestampName('取字', 'md'), settings.autoSaveEnabled ? 'auto' : 'manual');
+                toast(result.ok ? '已导出 Markdown' : '已取消导出', result.ok ? 'ok' : 'warn');
+              }}
+            >
+              <FileDown size={14} /> .md
             </button>
           </div>
           <button

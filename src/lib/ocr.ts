@@ -216,6 +216,16 @@ export function groupParagraphs(lines: OcrLineBox[]): string[] {
   return paragraphs;
 }
 
+/** 取字结果转 Markdown：段落之间空一行，标题用一级；给「导出 .md / 转在线文档」这条出口用。 */
+export function toMarkdown(paragraphs: string[], title = '取字结果'): string {
+  const body = paragraphs
+    .map((item) => item.replace(/\r/g, '').trim())
+    .filter((item) => item.length > 0)
+    .join('\n\n');
+  const safeTitle = title.trim() || '取字结果';
+  return body ? `# ${safeTitle}\n\n${body}\n` : `# ${safeTitle}\n`;
+}
+
 function fallbackParagraphs(text: string): string[] {
   return text
     .split(/\n{2,}/)
