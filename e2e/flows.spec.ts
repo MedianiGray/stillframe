@@ -275,3 +275,16 @@ test('界面语言：切成英文后导航与页面标题跟着换，设置里�
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.getByRole('heading', { name: '设置', level: 1 })).toBeVisible();
 });
+
+test('界面语言：取字面板的按钮与提示也跟着换英文', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('stillframe.settings.v1', JSON.stringify({ lang: 'en' }));
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await openSample(page, 'OCR', 'Capture · OCR');
+  // 面板标题与三个主按钮都要是英文；中文「复制 / 存图库 / 返回捕捉台」一个都不该剩
+  await expect(page.getByText('Extract text', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy and close', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to capture', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '存图库', exact: true })).toHaveCount(0);
+});

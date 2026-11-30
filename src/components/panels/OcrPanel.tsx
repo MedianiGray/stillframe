@@ -7,6 +7,7 @@ import { hostKind, nativeTessdata } from '../../lib/desktop';
 import { makeThumbnail, downloadBlob, timestampName } from '../../lib/image';
 import { paragraphsToMarkdown } from '../../lib/markdown';
 import { putShot } from '../../lib/storage';
+import { t, useLang, type Lang } from '../../lib/i18n';
 import { useToast } from '../Toasts';
 
 interface OcrPanelProps {
@@ -18,23 +19,26 @@ interface OcrPanelProps {
   onTranslate?: () => void;
 }
 
-const LANGS = [
-  { id: 'chi_sim+eng', label: '中文 + 英文' },
-  { id: 'eng', label: '仅英文' },
-  { id: 'chi_sim', label: '仅中文' },
-  { id: 'jpn', label: '日文' },
+const LANGS: { id: string; zh: string; en: string }[] = [
+  { id: 'chi_sim+eng', zh: '中文 + 英文', en: 'Chinese + English' },
+  { id: 'eng', zh: '仅英文', en: 'English only' },
+  { id: 'chi_sim', zh: '仅中文', en: 'Chinese only' },
+  { id: 'jpn', zh: '日文', en: 'Japanese' },
 ];
 
 /** tesseract 的状态是英文枚举，面板上直接摊给用户不好读，这里翻一层。 */
-const STATUS_TEXT: Record<string, string> = {
-  'loading tesseract core': '加载识别内核',
-  'initializing tesseract': '初始化识别引擎',
-  'loading language traineddata': '首次下载语言包（约 1.7MB）',
-  'initializing api': '准备识别接口',
-  'recognizing text': '正在识别文字',
+const STATUS_TEXT: Record<string, { zh: string; en: string }> = {
+  'loading tesseract core': { zh: '加载识别内核', en: 'Loading OCR core' },
+  'initializing tesseract': { zh: '初始化识别引擎', en: 'Starting OCR engine' },
+  'loading language traineddata': { zh: '首次下载语言包（约 1.7MB）', en: 'Fetching language data (about 1.7 MB, first run only)' },
+  'initializing api': { zh: '准备识别接口', en: 'Warming up the API' },
+  'recognizing text': { zh: '正在识别文字', en: 'Recognising text' },
 };
 
+const statusText = (state: string, lang: Lang): string => STATUS_TEXT[state]?.[lang] ?? state;
+
 export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: OcrPanelProps) {
+  const uiLang = useLang();
   const toast = useToast();
   const [lang, setLang] = useState(settings.ocrLang || 'chi_sim+eng');
   const [text, setText] = useState('');
@@ -64,7 +68,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
         loadGzBase64: hostKind() === 'tauri' ? (code) => nativeTessdata(code) : undefined,
         onProgress: (value, state) => {
           setProgress(Math.round(value * 100));
-          setStatus(STATUS_TEXT[state] ?? state);
+          setStatus(statusText(state, uiLang));
         },
       });
       setText(result.text);
@@ -159,25 +163,25 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
   return (
     <div className="flex min-h-0 flex-1">
       <div className="stage-grid flex min-w-0 flex-1 items-center justify-center p-6">
-        <img src={preview} alt="待识别区域" className="max-h-full max-w-full shadow-stage" />
+        <img src={preview} alt={t('ocrPreviewAlt', uiLang)} className="max-h-full max-w-full shadow-stage" />
       </div>
 
       <aside className="flex w-[380px] shrink-0 flex-col border-l border-ink-600/50 bg-ink-900">
         <div className="border-b border-ink-600/50 p-4">
           <div className="flex items-center gap-2">
             <ScanText size={13} className="text-amber" />
-            <span className="label">提取文字</span>
+            <span className="label">{t('ocrTitle', uiLang)}</span>
           </div>
           <div className="mt-3 flex items-center gap-2">
             <select className="field !py-1.5" value={lang} onChange={(event) => setLang(event.target.value)}>
               {LANGS.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.label}
+                  {item[uiLang]}
                 </option>
               ))}
             </select>
             <button type="button" className="btn btn-accent shrink-0" disabled={busy} onClick={run}>
-              识别
+              {t('ocrRun', uiLang)}
             </button>
           </div>
           {busy ? (
@@ -186,26 +190,28 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                 <div className="h-1 bg-amber transition-all" style={{ width: `${Math.max(4, progress)}%` }} />
               </div>
               <p className="mt-1.5 font-mono text-[10px] text-muted">
-                {status || '准备中'} · {progress}%
+                {status || t('ocrBusy', uiLang)} · {progress}%
               </p>
-              {status.startsWith('首次下载') ? (
-                <p className="mt-1 text-[10.5px] leading-4 text-muted/80">
-                  只有第一次需要下载，之后读本地缓存；内网可把 tessdata 放进站点目录或设置里指定。
+              {status === STATUS_TEXT['loading language traineddata'][uiLang] ? (
+                <p className="mt-1 text-[10.5px] leading-4 text-muted">
+                  {t('ocrFirstTip', uiLang)}
                 </p>
               ) : null}
             </div>
           ) : null}
           {confidence !== null ? (
-            <p className="mt-2 font-mono text-[10px] text-muted">置信度 {confidence.toFixed(1)}</p>
+            <p className="mt-2 font-mono text-[10px] text-muted">
+              {t('ocrConfidence', uiLang)} {confidence.toFixed(1)}
+            </p>
           ) : null}
           {error ? (
             <div className="mt-2 border-l-2 border-signal-warn/60 bg-ink-850 px-2 py-1.5">
               <p className="text-[11px] leading-4 text-signal-warn/90">{error}</p>
               <p className="mt-1 text-[10.5px] leading-4 text-muted">
-                语言包只在第一次识别时下载，之后走本地缓存。离线或内网环境可在设置里填内网 language-data 目录。
+                {t('ocrRetryTip', uiLang)}
               </p>
               <button type="button" className="mt-1.5 text-[11px] text-amber hover:underline" onClick={() => void run()}>
-                重试识别
+                {t('ocrRetry', uiLang)}
               </button>
             </div>
           ) : null}
@@ -213,7 +219,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
 
         <div className="flex min-h-0 flex-1 flex-col p-4">
           <div className="flex items-center justify-between">
-            <span className="label">识别结果</span>
+            <span className="label">{t('ocrResult', uiLang)}</span>
             {paragraphs.length > 0 ? (
               <div className="flex items-center gap-1">
                 <button
@@ -221,14 +227,14 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                   className={`rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] ${viewMode === 'para' ? 'bg-amber/20 text-amber' : 'text-muted hover:text-paper'}`}
                   onClick={() => setViewMode('para')}
                 >
-                  段落视图
+                  {t('ocrPara', uiLang)}
                 </button>
                 <button
                   type="button"
                   className={`rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] ${viewMode === 'flow' ? 'bg-amber/20 text-amber' : 'text-muted hover:text-paper'}`}
                   onClick={() => setViewMode('flow')}
                 >
-                  可编辑
+                  {t('ocrFlow', uiLang)}
                 </button>
               </div>
             ) : null}
@@ -237,7 +243,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
           {read ? (
             <div className="mt-2 flex items-center gap-2 border-l-2 border-amber/50 bg-ink-850 px-2 py-1.5">
               <span className="shrink-0 font-mono text-[9.5px] uppercase tracking-wider text-muted">
-                检测到
+                {t('ocrDetected', uiLang)}
               </span>
               <span className="min-w-0 flex-1 truncate text-[11.5px] text-paper/85" title={read.summary}>
                 {read.summary}
@@ -248,7 +254,8 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                 onClick={applySuggested}
                 title="只是建议，点不点由你决定"
               >
-                按建议{read.actionLabel}
+                {t('ocrApply', uiLang)}
+                {read.actionLabel}
               </button>
             </div>
           ) : null}
@@ -272,7 +279,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                       toast(`已复制第 ${index + 1} 段`, 'ok');
                     }}
                   >
-                    复制
+                    {t('ocrCopy', uiLang)}
                   </button>
                 </div>
               ))}
@@ -280,23 +287,24 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
           ) : (
             <textarea
               className="field mt-2 min-h-[200px] flex-1 resize-none !leading-6"
-              placeholder="识别结果会出现在这里，也可以直接改"
+              placeholder={t('ocrPlaceholder', uiLang)}
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
           )}
           <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-muted">
             <span>
-              {text.length} 字符{paragraphs.length > 0 ? ` · ${paragraphs.length} 段` : ''}
+              {text.length} {t('ocrChars', uiLang)}
+              {paragraphs.length > 0 ? ` · ${paragraphs.length} ${t('ocrSegments', uiLang)}` : ''}
             </span>
-            <span>本地识别 · 不上传图片</span>
+            <span>{t('ocrLocal', uiLang)}</span>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-1.5">
             <button type="button" className="btn" disabled={!text} onClick={copy}>
-              <Copy size={14} /> 复制
+              <Copy size={14} /> {t('ocrCopy', uiLang)}
             </button>
             <button type="button" className="btn" disabled={!text} onClick={save}>
-              <Save size={14} /> 存图库
+              <Save size={14} /> {t('ocrSave', uiLang)}
             </button>
           </div>
           <button
@@ -306,7 +314,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
             onClick={exportDocs}
             title="按当前视图导出 Markdown：清单补「-」，代码包代码块"
           >
-            <FileDown size={14} /> 导出 Markdown
+            <FileDown size={14} /> {t('ocrExport', uiLang)}
           </button>
           <button
             type="button"
@@ -322,10 +330,10 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
               }
             }}
           >
-            复制并收起
+            {t('ocrCopyClose', uiLang)}
           </button>
           <button type="button" className="btn btn-ghost mt-2 w-full" onClick={onClose}>
-            <X size={14} /> 返回捕捉台
+            <X size={14} /> {t('ocrBack', uiLang)}
           </button>
           {onTranslate ? (
             <button
@@ -335,7 +343,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                 onTranslate();
               }}
             >
-              <Languages size={14} /> 译屏 · 把这张图转成译文
+              <Languages size={14} /> {t('ocrToTranslate', uiLang)}
             </button>
           ) : null}
         </div>

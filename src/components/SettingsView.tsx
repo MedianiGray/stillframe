@@ -204,7 +204,7 @@ export function SettingsView({ settings, onSave }: SettingsViewProps) {
                 <option value="en">English</option>
               </select>
               <span className="mt-1 block text-[11px] leading-5 text-muted">
-                英文目前覆盖导航、页面标题与五个模式的说明；面板内部的按钮与提示仍是中文。
+                英文目前覆盖导航、页面标题、五个模式的说明，以及取字与译屏面板的按钮和提示；录屏、长图、编辑台仍是中文。
               </span>
             </label>
           </div>

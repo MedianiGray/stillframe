@@ -4,6 +4,7 @@ import type { Settings } from '../../lib/settings';
 import { recognize } from '../../lib/ocr';
 import { GLOSSARY_KEY, loadGlossary, parseGlossary, type Glossary } from '../../lib/glossary';
 import { providerReady, translateText } from '../../lib/translate';
+import { t, useLang } from '../../lib/i18n';
 import { useToast } from '../Toasts';
 
 interface TranslatePanelProps {
@@ -13,17 +14,18 @@ interface TranslatePanelProps {
   onOpenSettings: () => void;
 }
 
-const TARGETS = [
-  { id: 'zh', label: '简体中文' },
-  { id: 'en', label: 'English' },
-  { id: 'ja', label: '日本語' },
-  { id: 'ko', label: '한국어' },
-  { id: 'fr', label: 'Français' },
-  { id: 'de', label: 'Deutsch' },
-  { id: 'ru', label: 'Русский' },
+const TARGETS: { id: string; zh: string; en: string }[] = [
+  { id: 'zh', zh: '简体中文', en: 'Chinese (Simplified)' },
+  { id: 'en', zh: 'English', en: 'English' },
+  { id: 'ja', zh: '日本語', en: 'Japanese' },
+  { id: 'ko', zh: '한국어', en: 'Korean' },
+  { id: 'fr', zh: 'Français', en: 'French' },
+  { id: 'de', zh: 'Deutsch', en: 'German' },
+  { id: 'ru', zh: 'Русский', en: 'Russian' },
 ];
 
 export function TranslatePanel({ image, settings, onClose, onOpenSettings }: TranslatePanelProps) {
+  const uiLang = useLang();
   const toast = useToast();
   const [source, setSource] = useState('');
   const [target, setTarget] = useState(settings.translateTarget || 'zh');
@@ -129,14 +131,14 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
     setBusy(true);
     setTranslated('');
     try {
-      setStage('识别画面文字');
+      setStage(t('trStageOcr', uiLang));
       const ocr = await recognize(image, { lang: settings.ocrLang, langPath: settings.tessdataPath });
       setSource(ocr.text);
       if (!ocr.text) {
         toast('画面里没有识别到文字', 'warn');
         return;
       }
-      setStage('翻译中');
+      setStage(t('trStageTrans', uiLang));
       const result = await translateText(ocr.text, { ...settings, translateTarget: target }, glossary);
       setTranslated(result.text);
       restoreRatios(keep);
@@ -161,33 +163,33 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
   return (
     <div className="flex min-h-0 flex-1">
       <div className="stage-grid flex w-[300px] shrink-0 items-center justify-center border-r border-ink-600/50 p-5">
-        <canvas ref={previewRef} className="shadow-stage" aria-label="待翻译区域" />
+        <canvas ref={previewRef} className="shadow-stage" aria-label={t('trPreviewAlt', uiLang)} />
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col p-5">
         <div className="flex flex-wrap items-center gap-2">
           <Languages size={14} className="text-amber" />
-          <span className="label">屏幕翻译</span>
+          <span className="label">{t('trTitle', uiLang)}</span>
           <select className="field !w-auto !py-1.5" value={target} onChange={(event) => setTarget(event.target.value)}>
             {TARGETS.map((item) => (
               <option key={item.id} value={item.id}>
-                译为 {item.label}
+                {t('trTo', uiLang)} {item[uiLang]}
               </option>
             ))}
           </select>
           {ready ? (
             <button type="button" className="btn btn-accent" disabled={busy} onClick={run}>
-              识别并翻译 <ArrowRight size={14} />
+              {t('trRun', uiLang)} <ArrowRight size={14} />
             </button>
           ) : (
             <button type="button" className="btn btn-accent" onClick={onOpenSettings}>
-              <Settings2 size={14} /> 先去配置翻译接口
+              <Settings2 size={14} /> {t('trSetup', uiLang)}
             </button>
           )}
           {busy ? <span className="font-mono text-[11px] text-amber">{stage}</span> : null}
           <span className="mx-1 h-[14px] w-px bg-white/15" />
           <button type="button" className="btn btn-ghost !py-1.5" onClick={() => fileRef.current?.click()}>
-            <Upload size={13} /> 术语表 {glossaryCount > 0 ? `· ${glossaryCount}` : ''}
+            <Upload size={13} /> {t('trGlossary', uiLang)} {glossaryCount > 0 ? `· ${glossaryCount}` : ''}
           </button>
           {glossaryCount > 0 ? (
             <button
@@ -199,7 +201,7 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
                 toast('已清空术语表', 'ok');
               }}
             >
-              清空
+              {t('trClear', uiLang)}
             </button>
           ) : null}
           <input
@@ -217,15 +219,15 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
 
         {!ready ? (
           <p className="mt-3 border-l-2 border-signal-warn/50 bg-ink-850 px-3 py-2 text-[12px] leading-5 text-muted">
-            翻译需要一个接口：OpenAI 兼容端点、DeepL Key 或自建 LibreTranslate 都行。填好之后回到这里即可。
+            {t('trSetupBody', uiLang)}
           </p>
         ) : null}
 
         <div className="mt-4 grid min-h-0 flex-1 gap-3 md:grid-cols-2">
           <div className="flex min-h-0 flex-col border border-ink-600 bg-ink-850">
             <div className="flex items-center justify-between border-b border-ink-600 px-3 py-2">
-              <span className="label">原文</span>
-              <button type="button" className="text-muted hover:text-paper" disabled={!source} onClick={() => copy(source)} aria-label="复制原文">
+              <span className="label">{t('trSource', uiLang)}</span>
+              <button type="button" className="text-muted hover:text-paper" disabled={!source} onClick={() => copy(source)} aria-label={`${t('ocrCopy', uiLang)} ${t('trSource', uiLang)}`}>
                 <Copy size={13} />
               </button>
             </div>
@@ -233,7 +235,7 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
               ref={sourceRef}
               className="min-h-[180px] flex-1 resize-none bg-transparent p-3 text-[13px] leading-6 text-paper/85 outline-none"
               value={source}
-              placeholder="识别到的原文"
+              placeholder={t('trSourcePh', uiLang)}
               onChange={(event) => setSource(event.target.value)}
               onScroll={() => syncScroll('source')}
             />
@@ -241,8 +243,8 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
 
           <div className="flex min-h-0 flex-col border border-ink-600 bg-ink-850">
             <div className="flex items-center justify-between border-b border-ink-600 px-3 py-2">
-              <span className="label">译文</span>
-              <button type="button" className="text-muted hover:text-paper" disabled={!translated} onClick={() => copy(translated)} aria-label="复制译文">
+              <span className="label">{t('trTarget', uiLang)}</span>
+              <button type="button" className="text-muted hover:text-paper" disabled={!translated} onClick={() => copy(translated)} aria-label={`${t('ocrCopy', uiLang)} ${t('trTarget', uiLang)}`}>
                 <Copy size={13} />
               </button>
             </div>
@@ -250,7 +252,7 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
               ref={targetRef}
               className="min-h-[180px] flex-1 resize-none bg-transparent p-3 text-[13px] leading-6 text-paper outline-none"
               value={translated}
-              placeholder="翻译结果"
+              placeholder={t('trTargetPh', uiLang)}
               onChange={(event) => setTranslated(event.target.value)}
               onScroll={() => syncScroll('target')}
             />
@@ -259,10 +261,12 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
 
         <div className="mt-3 flex items-center justify-between">
           <span className="font-mono text-[10px] text-muted">
-            {settings.translateProvider === 'none' ? '未配置接口' : `接口 · ${settings.translateProvider}`}
+            {settings.translateProvider === 'none'
+              ? t('trNoProvider', uiLang)
+              : `${t('trProvider', uiLang)} · ${settings.translateProvider}`}
           </span>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
-            <X size={14} /> 返回捕捉台
+            <X size={14} /> {t('trBack', uiLang)}
           </button>
         </div>
       </div>

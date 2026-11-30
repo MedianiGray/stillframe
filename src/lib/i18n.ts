@@ -1,9 +1,10 @@
 /**
  * 界面语言：中文（默认）与英文。
  *
- * 范围先说清楚：这一版只覆盖**界面骨架**——左侧导航、五个模式的标题与说明、
- * 页面标题与副标题、图库/设置入口、以及设置面板的语言开关本身。
- * 面板内部的细节文案（按钮、提示、报错）仍是中文，属于下一步的活。
+ * 范围先说清楚：界面骨架（左侧导航、五个模式的标题与说明、页面标题与副标题、
+ * 图库/设置入口、设置面板的语言开关）+ 取字与译屏两个面板的标题、按钮、空态、
+ * 数量单位、占位符都已覆盖。录屏、长图、编辑台与各类 toast 仍是中文，
+ * 属于下一步的活。
  *
  * 为什么不把字符串散在各组件里：`t()` 走一个模块级小 store，
  * 语言一变所有订阅组件一起重渲染，不用把 lang 一路当 props 传。
@@ -72,6 +73,48 @@ const ZH = {
   librarySubtitle: '本机存下的捕捉记录',
   settingsTitle: '设置',
   settingsSubtitle: '识别、翻译与导出',
+  // —— 取字面板 ——
+  ocrTitle: '提取文字',
+  ocrRun: '识别',
+  ocrRetry: '重试识别',
+  ocrBusy: '准备中',
+  ocrResult: '识别结果',
+  ocrPara: '段落视图',
+  ocrFlow: '可编辑',
+  ocrCopy: '复制',
+  ocrSave: '存图库',
+  ocrExport: '导出 Markdown',
+  ocrCopyClose: '复制并收起',
+  ocrBack: '返回捕捉台',
+  ocrToTranslate: '译屏 · 把这张图转成译文',
+  ocrDetected: '检测到',
+  ocrApply: '按建议',
+  ocrConfidence: '置信度',
+  ocrLocal: '本地识别 · 不上传图片',
+  ocrChars: '字符',
+  ocrSegments: '段',
+  ocrPlaceholder: '识别结果会出现在这里，也可以直接改',
+  ocrRetryTip: '语言包只在第一次识别时下载，之后走本地缓存。离线或内网环境可在设置里填内网 language-data 目录。',
+  ocrFirstTip: '只有第一次需要下载，之后读本地缓存；内网可把 tessdata 放进站点目录或设置里指定。',
+  ocrPreviewAlt: '待识别区域',
+  // —— 译屏面板 ——
+  trTitle: '屏幕翻译',
+  trTo: '译为',
+  trRun: '识别并翻译',
+  trSetup: '先去配置翻译接口',
+  trSetupBody: '翻译需要一个接口：OpenAI 兼容端点、DeepL Key 或自建 LibreTranslate 都行。填好之后回到这里即可。',
+  trGlossary: '术语表',
+  trClear: '清空',
+  trSource: '原文',
+  trTarget: '译文',
+  trSourcePh: '识别到的原文',
+  trTargetPh: '翻译结果',
+  trProvider: '接口',
+  trNoProvider: '未配置接口',
+  trBack: '返回捕捉台',
+  trStageOcr: '识别画面文字',
+  trStageTrans: '翻译中',
+  trPreviewAlt: '待翻译区域',
 };
 
 const EN: typeof ZH = {
@@ -94,6 +137,48 @@ const EN: typeof ZH = {
   librarySubtitle: 'Captures saved on this machine',
   settingsTitle: 'Settings',
   settingsSubtitle: 'OCR, translation and export',
+  // —— OCR panel ——
+  ocrTitle: 'Extract text',
+  ocrRun: 'Recognise',
+  ocrRetry: 'Retry',
+  ocrBusy: 'Preparing',
+  ocrResult: 'Result',
+  ocrPara: 'Paragraphs',
+  ocrFlow: 'Editable',
+  ocrCopy: 'Copy',
+  ocrSave: 'Save to library',
+  ocrExport: 'Export Markdown',
+  ocrCopyClose: 'Copy and close',
+  ocrBack: 'Back to capture',
+  ocrToTranslate: 'Translate · send this image to the translator',
+  ocrDetected: 'Detected',
+  ocrApply: 'Apply',
+  ocrConfidence: 'Confidence',
+  ocrLocal: 'Local OCR · images never uploaded',
+  ocrChars: 'chars',
+  ocrSegments: 'paragraphs',
+  ocrPlaceholder: 'Recognised text shows up here, and you can edit it directly',
+  ocrRetryTip: 'Language data downloads once, then comes from the local cache. Offline or intranet setups can point to a local language-data folder in Settings.',
+  ocrFirstTip: 'Only the first run downloads; later runs read the local cache. On an intranet, drop tessdata into the site folder or set it in Settings.',
+  ocrPreviewAlt: 'Region to read',
+  // —— Translate panel ——
+  trTitle: 'Screen translation',
+  trTo: 'Translate to',
+  trRun: 'Recognise & translate',
+  trSetup: 'Set up a provider first',
+  trSetupBody: 'Translation needs a provider: an OpenAI-compatible endpoint, a DeepL key, or your own LibreTranslate. Fill it in Settings, then come back here.',
+  trGlossary: 'Glossary',
+  trClear: 'Clear',
+  trSource: 'Source',
+  trTarget: 'Translation',
+  trSourcePh: 'Recognised source text',
+  trTargetPh: 'Translation',
+  trProvider: 'Provider',
+  trNoProvider: 'No provider configured',
+  trBack: 'Back to capture',
+  trStageOcr: 'Recognising text',
+  trStageTrans: 'Translating',
+  trPreviewAlt: 'Region to translate',
 };
 
 export type MessageKey = keyof typeof ZH;
