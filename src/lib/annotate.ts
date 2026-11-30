@@ -1,4 +1,5 @@
 import type { Annotation, Rect } from './types';
+import { LINE_RATIOS, textLineOffsets, type LineRatio } from './text';
 
 export function rectFromPoints(a: { x: number; y: number }, b: { x: number; y: number }): Rect {
   return {
@@ -84,8 +85,10 @@ export function drawAnnotations(
         ctx.font = `600 ${item.size * scale}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
         ctx.textBaseline = 'top';
         const lines = item.text.split('\n');
+        const ratio = (item.lineHeight ?? LINE_RATIOS.normal) as LineRatio;
+        const offsets = textLineOffsets(item.text, item.size, ratio);
         lines.forEach((line, index) => {
-          ctx.fillText(line, item.pos.x, item.pos.y + index * item.size * 1.28 * scale);
+          ctx.fillText(line, item.pos.x, item.pos.y + offsets[index] * scale);
         });
         break;
       }

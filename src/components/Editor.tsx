@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Annotation, AnnotationKind, Point, Rect } from '../lib/types';
 import { drawAnnotations, rectFromPoints } from '../lib/annotate';
 import { constrainPoint } from '../lib/snap';
+import { clampTextPoint, LINE_RATIOS, type LineRatio } from '../lib/text';
 import { canvasToBlob, copyBlobToClipboard, makeThumbnail, timestampName } from '../lib/image';
 import { putShot } from '../lib/storage';
 import { describeSave, saveBlob } from '../lib/save';
@@ -45,6 +46,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   const [weight, setWeight] = useState(3);
   const [mosaicBlock, setMosaicBlock] = useState(12);
   const [fontSize, setFontSize] = useState(18);
+  const [lineHeight, setLineHeight] = useState<LineRatio>(LINE_RATIOS.normal);
   const [filter, setFilter] = useState<QqFilterId>('none');
   const [history, setHistory] = useState<Annotation[][]>([[]]);
   const [index, setIndex] = useState(0);
@@ -346,7 +348,14 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
                       kind: 'text',
                       color,
                       size: fontSize,
-                      pos: textDraft.point,
+                      lineHeight,
+                      pos: clampTextPoint(
+                        textDraft.point,
+                        textDraft.value.trim(),
+                        fontSize,
+                        lineHeight,
+                        { width: image.width, height: image.height },
+                      ),
                       text: textDraft.value.trim(),
                     },
                   ]);
@@ -366,6 +375,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
               weight,
               mosaicBlock,
               fontSize,
+              lineHeight,
               filter,
               count: annotations.length,
               canUndo: index > 0,
@@ -377,6 +387,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
               onWeight: setWeight,
               onMosaicBlock: setMosaicBlock,
               onFontSize: setFontSize,
+              onLineHeight: setLineHeight,
               onFilter: setFilter,
               onUndo: () => setIndex((prev) => Math.max(0, prev - 1)),
               onRedo: () => setIndex((prev) => Math.min(history.length - 1, prev + 1)),

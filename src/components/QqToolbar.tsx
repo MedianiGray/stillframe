@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { AnnotationKind } from '../lib/types';
 import { QQ_FILTERS, QQ_PALETTE, QQ_TEXT, QQ_TOOLS, QQ_WIDTHS, type QqFilterId } from '../lib/qqspec';
+import { LINE_LABELS, type LineRatio } from '../lib/text';
 
 export interface QqToolbarState {
   tool: AnnotationKind;
@@ -29,6 +30,7 @@ export interface QqToolbarState {
   weight: number;
   mosaicBlock: number;
   fontSize: number;
+  lineHeight: number;
   filter: QqFilterId;
   count: number;
   canUndo: boolean;
@@ -41,6 +43,7 @@ export interface QqToolbarActions {
   onWeight: (weight: number) => void;
   onMosaicBlock: (block: number) => void;
   onFontSize: (size: number) => void;
+  onLineHeight: (ratio: LineRatio) => void;
   onFilter: (filter: QqFilterId) => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -144,6 +147,22 @@ export function QqToolbar({ state, actions, busy, allowRecord = true }: Props) {
                 onClick={() => actions.onFontSize(size)}
               >
                 {size}
+              </button>
+            ))}
+            <span className="mx-1 h-[14px] w-px bg-white/15" />
+            <span className="px-1.5 text-[11px] text-[#98A2AC]">行距</span>
+            {LINE_LABELS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                title={item.tip}
+                aria-pressed={Math.abs(state.lineHeight - item.id) < 0.01}
+                className={`h-[24px] min-w-[26px] rounded-[2px] px-1 text-[11px] ${
+                  Math.abs(state.lineHeight - item.id) < 0.01 ? BTN_ON : 'text-[#C7CDD3] hover:bg-white/10'
+                }`}
+                onClick={() => actions.onLineHeight(item.id)}
+              >
+                {item.label}
               </button>
             ))}
           </>
