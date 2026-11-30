@@ -156,6 +156,8 @@ jobs:
         # 安装包自带一份 FFmpeg：新机器上不做任何配置也能录屏。
         # 只取官方 win64 essentials 静态包里的 ffmpeg.exe，运行时装到 <安装目录>\binaries\ffmpeg.exe，
         # 桌面壳按「exe 同目录 → binaries」的顺序解析（见 desktop/src/lib.rs 的 resolve_ffmpeg）。
+        # 资源条目写的是 `binaries/*`，目录里常驻一份 README.md 兜底，所以没下载 FFmpeg 的环境
+        # （cargo check、本地构建）也不会因为资源不存在而报错。
         # gyan.dev 的 essentials 是 GPL 构建；我们只以独立进程调用、不链接，按 GPL 聚合处理，
         # 许可与源码指引写在 NOTICE.md。
         shell: pwsh

@@ -15,8 +15,10 @@ playwright-report/
 blob-report/
 .playwright/
 
-# 安装包自带的 FFmpeg：CI 出包前现下载（约 40 MB 压缩包），不进仓库
-desktop/binaries/
+# 安装包自带的 FFmpeg：CI 出包前现下载（约 40 MB 压缩包），不进仓库；
+# 目录里的 README.md 要留着，让 `binaries/*` 这条资源在没下载 FFmpeg 的环境里也解析得到
+desktop/binaries/*
+!desktop/binaries/README.md
 
 # tauri / rust
 desktop/src-tauri/target/

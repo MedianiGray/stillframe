@@ -461,7 +461,9 @@
 
 **问题**：录屏靠外部 FFmpeg 编码，而 Windows 上绝大多数用户不会装它，也不会加 PATH；新机器上点「开始录制」只能看到一条「本机没找到 FFmpeg」的提示。对「可交付成品」来说，这就是把一道环境门槛转嫁给用户。
 
-**做法**：CI 的 `windows-installer` job 在打 NSIS 之前现取 gyan.dev 的 `ffmpeg-release-essentials.zip`，解出 `ffmpeg.exe` 放到 `desktop/binaries/`（`.gitignore` 已排除，不进仓库），`tauri.conf.json` 的 `bundle.resources` 加一条 `binaries/ffmpeg.exe`。NSIS 会把资源按相对路径铺到安装目录，运行结果就是 `<安装目录>\binaries\ffmpeg.exe` —— 恰好落进 `resolve_ffmpeg` 已有的「应用目录 → binaries」查找分支，Rust 侧无需改逻辑，只补了注释。
+**做法**：CI 的 `windows-installer` job 在打 NSIS 之前现取 gyan.dev 的 `ffmpeg-release-essentials.zip`，解出 `ffmpeg.exe` 放到 `desktop/binaries/`（`.gitignore` 已排除，不进仓库），`tauri.conf.json` 的 `bundle.resources` 加一条 `binaries/*`。NSIS 会把资源按相对路径铺到安装目录，运行结果就是 `<安装目录>\binaries\ffmpeg.exe` —— 恰好落进 `resolve_ffmpeg` 已有的「应用目录 → binaries」查找分支，Rust 侧无需改逻辑，只补了注释。
+
+**为什么是 `binaries/*` 而不是写死 `binaries/ffmpeg.exe`**：写死路径时，没下载 FFmpeg 的环境（`cargo check`、任何本地构建）会因为「资源不存在」直接红——第一次推送就是这样（run `46394336220`：installer 绿、cargo check 红，原因在编译期校验 `bundle.resources`）。改成通配符并在目录里常驻一份 `README.md` 兜底：目录永远非空、资源永远能解析；CI 再把 `ffmpeg.exe` 填进去，一起打进安装包。
 
 **保持可替换**：查找顺序仍是「显式参数 → `STILLFRAME_FFMPEG` → 应用目录（`ffmpeg.exe` / `sidecars` / `binaries`）→ PATH」，所以想换自编版本（包括 LGPL 构建）只要覆盖这一个文件或设环境变量，程序不锁死；`ffmpeg_status` 会回报实际使用的路径，`shell-selfcheck` 里能直接看到装好后的路径指向安装目录。
 
