@@ -29,7 +29,7 @@ Stillframe 本体按 [MIT](LICENSE) 发布。下面前端与桌面壳直接依�
 
 | 组件 | 用途 | 许可 | 分发方式 |
 | --- | --- | --- | --- |
-| [FFmpeg](https://ffmpeg.org/)（gyan.dev 的 win64 essentials 静态构建，8.x） | 录屏编码与音轨合流 | **GPL v3**（该构建启用了 libx264 等 GPL 组件） | 以独立可执行文件 `binaries\ffmpeg.exe` 随 Windows 安装包分发，运行时以子进程调用，不与本项目代码链接（GPL 聚合） |
+| [FFmpeg](https://ffmpeg.org/)（gyan.dev 的 win64 essentials 静态构建，9.1） | 录屏编码与音轨合流 | **GPL v3**（该构建启用了 libx264 等 GPL 组件） | 以独立可执行文件 `binaries\ffmpeg.exe` 随 Windows 安装包分发，运行时以子进程调用，不与本项目代码链接（GPL 聚合） |
 
 FFmpeg 的完整源码与构建脚本见 <https://ffmpeg.org/download.html> 与 <https://www.gyan.dev/ffmpeg/builds/>；安装包内该文件的许可文本见上游压缩包中的 `LICENSE`。用户可随时用 `STILLFRAME_FFMPEG` 环境变量或替换 `binaries\ffmpeg.exe` 的方式改用自己编译的版本（含 LGPL 变体），本项目不限制这种替换。
 

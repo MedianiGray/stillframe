@@ -1,5 +1,14 @@
 # 变更记录
 
+## v0.4 第三十七批：安装包自带 FFmpeg（新机器零配置可录屏）（2026-11-30）
+- 交付面补最后一刀：Windows 安装包现在自带一份 FFmpeg，装好即能录屏，不再要求用户先装 FFmpeg 或配 PATH。CI 的 `windows-installer` job 在打 NSIS 前下载 gyan.dev 的 `ffmpeg-release-essentials.zip`（9.1），解出 `ffmpeg.exe` 放进 `desktop/binaries/`；`tauri.conf.json` 的资源从 `binaries/ffmpeg.exe` 改成通配 `binaries/*`，装好后落在 `<安装目录>\binaries\ffmpeg.exe`。
+- 为什么改通配：写死文件路径时，没下载 FFmpeg 的环境在**编译期校验 bundle.resources** 就报错——第一次推送（`6449f6d`）installer 绿、`cargo check` 红。目录里常驻一份 `binaries/README.md` 兜底，资源永远解析得到；CI 再把 110.6 MB 的 `ffmpeg.exe` 填进去。
+- `resolve_ffmpeg` 未改逻辑（本来就是「显式参数 → `STILLFRAME_FFMPEG` → 应用目录（`ffmpeg.exe`/`sidecars`/`binaries`）→ PATH」），只补注释；用户仍可覆盖该文件换成自编版本（含 LGPL 构建）。
+- 许可：essentials 是 GPL v3 构建，本项目只以子进程调用、不链接，按 GPL 聚合处理；`NOTICE.md` 新增「安装包自带的外部程序」表，写明组件、许可、源码指引与替换方式，`README.md` 同步。安装包从 8.34 MB 涨到 **41.3 MB**。
+- 真机验收（run `46405850944` 的 installer 工件）：装到 `I:\Temp\sf-install-test`，`binaries\ffmpeg.exe` 110,590,976 B；`shell-selfcheck` **11/11**，`ffmpeg_status` 指向安装目录的 `binaries/ffmpeg.exe`、版本 `ffmpeg version 9.1-essentials_build-www.gyan.dev`（此前指向 `I:\ProgramFiles\ffmpeg\bin\ffmpeg.exe`，证明确实换成了包内那份）。用这份二进制单独编 2 秒 960×540 libx264 测试片成功（385,725 B 可解码）。
+- 整段录屏本轮没跑成：预检直接拦住——`[record] 预检不通过：整屏是一块纯色（多半是锁屏、远程会话断开或显示器休眠），先解锁屏幕再录`。这是本机当前会话画面是黑的（与此前那次「一帧都没录到」同源），不是编码链问题；面板把这句话直接说给用户，不再吞成「停止录制失败」。
+- 顺手修 E2E 一处不稳定断言：第 11 条「取字面板跟着换英文」用 `getByText('Extract text')` 同时命中面板标题（h2）和待机页模式卡（span），Playwright strict mode 报 2 个元素（run `46405850944` 的唯一红）。改成 `getByRole('heading', { name: 'Extract text' })`，定向复跑 1 passed（20.0s），tsc 0、build `main-B_CHnk_t.js` 321.00 kB / gzip 106.57 kB。
+
 ## v0.4 第三十六批：错误文案不再被吞（Tauri Err(String) 全线透出）（2026-11-30）
 - 新增 `src/lib/errors.ts` 的 `errText(error, fallback)`：桌面壳的命令失败时 reject 的是**裸字符串**而不是 `Error` 实例，过去 `error instanceof Error ? error.message : '兜底'` 会把真正的原因（预检不通过、一帧没录到、封装退出码非 0、窗口列表读失败）全换成兜底文案，用户和日志两头都断线。
 - 把 19 处这类判断统一换掉：取字、录屏、长图、译屏、捕捉台（亮窗/隐藏窗/铺屏/窗口列表/读图/授权）、编辑台、图库、设置（开机自启/目录授权）、`save.ts`、App 的贴图上限。文案仍保留原有兜底句，只是不再覆盖真因。

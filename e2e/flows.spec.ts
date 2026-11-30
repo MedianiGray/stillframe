@@ -283,7 +283,8 @@ test('界面语言：取字面板的按钮与提示也跟着换英文', async ({
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await openSample(page, 'OCR', 'Capture · OCR');
   // 面板标题与三个主按钮都要是英文；中文「复制 / 存图库 / 返回捕捉台」一个都不该剩
-  await expect(page.getByText('Extract text', { exact: true })).toBeVisible();
+  // 取字面板打开时，待机页那张模式卡的标题也叫 Extract text，所以这里不能用全文匹配（会命中两处）
+  await expect(page.getByRole('heading', { name: 'Extract text', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy and close', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Back to capture', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '存图库', exact: true })).toHaveCount(0);

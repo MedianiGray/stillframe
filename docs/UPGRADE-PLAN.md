@@ -92,7 +92,7 @@
 | G10 | 性能与内存 | 大图与长图场景保持可用 | 已量到基线（壳 + WebView2 全部子孙进程 Working Set 合计，`tools/mem-sampler.ps1` + `tools/mem-probe.mjs`）：空载 342.8 MB；把 3840×2160 PNG 送进编辑台，**修复前峰值 1061.4 MB**（其中 WebView2 1031.4、壳 30.0），**去掉整图 `toDataURL` 预览、改为画布直绘后峰值 624.0 MB**（降 41%）。同一把尺子已推广到另外两处：截图遮罩的整屏冻结帧（原每次开始截图都编一次整屏 PNG）与翻译面板左栏预览，均改为画布直绘（这部分省的是「开截图那一下」的瞬时峰值，未重新量数）。仍高于 400 MB 目标，剩余大头是 4K 原图 + 全尺寸标注层与合成器瓦片；脏矩形/分块拼接仍未做。补充两刀：标注层改按「显示尺寸 × dpr」建画布（`setTransform` 映射回图片坐标，导出仍走全尺寸 `compose()`），干净重开壳复测空闲 351 MB、4K 峰值 **620.1 MB**、4K 增量 **270 MB**（上一轮同口径 281 MB）——峰值几乎不动，省的是常驻显存与合成器瓦片 | P1 |
 | G11 | 工程化 | 不适用 | Rust 单测 8 条（`cargo test --lib`，含同名连拍不覆盖、60 帧 MP4 可播）、前端单测 93 条（13 个文件）、Playwright E2E 11 条、桌面壳自检 11/11（浮窗 14/14、贴图 11/11）、扩展端到端一条（截真页→框选→剪贴板/下载/送编辑台→编辑台 Ctrl+V）；CI 五个 job（Web / E2E / Desktop cargo check / Recorder 编码 / Android assembleDebug）每次推送都跑，其中安卓 `assembleDebug` 与桌面 `cargo check` 都是硬判据（曾挂 `continue-on-error` 让失败被记成 success：安卓掩盖 4 个 Kotlin 编译错误、桌面掩盖 Linux 上麦克风函数的 E0425；前者修掉，后者补 `#[cfg(not(windows))]` 空实现，run `46214752132` 起两端真绿，安卓工件 `app-debug.apk` 13.4 MB）；免编译自检三支（`android-precheck.mjs`、`extension-check.mjs`、`ci-audit.mjs` 防遮蔽）。错误文案统一走 `src/lib/errors.ts` 的 `errText`，桌面壳 `Err(String)` 不再被 `instanceof Error` 判断吞掉（录屏「一帧都没录到」这类真因能直出）。界面中英双语已做两层：骨架（顶栏/导航/五个模式卡/设置语言开关）与取字、译屏两个面板的标题、按钮、空态、占位、状态枚举、数量单位；录屏、长图、编辑台与各类 toast 仍中文（设置页写明这条边界） | P2 |
 | G12 | 浏览器内入口 | 不适用（QQ 只有桌面端） | 已补 MV3 插件：截当前标签页可视区、图上拖框、复制 / 存 PNG / 送编辑台（经剪贴板 + 页面 `Ctrl+V`）；全页滚动拼接不做 | P2 |
-| G13 | 桌面端专业化 | 不适用 | 已补：单实例（重复启动只激活已有主窗）、托盘常驻与关窗进托盘、开机自启（HKCU Run，设置面板可开关）、版本与关于（读宿主真实版本）、崩溃日志（panic hook 落盘）、托盘构建隔离到线程且失败可降级、多屏抓帧与录制坐标（虚拟桌面 + 输出匹配 + 前端 origin 贯通）、覆盖层跟随鼠标所在屏（`enter_overlay(display)` 全屏到该屏、退出按记录还原，`--overlay-probe` 已验）。正式安装包已出（CI `windows-installer` job 打 NSIS，`Stillframe_0.4.0_x64-setup.exe` 7.95 MB，本机装/跑/卸往返验过；**包内 FFmpeg 已随包装到 `binaries\ffmpeg.exe`**，见 5.15；只剩代码签名） | P2 |
+| G13 | 桌面端专业化 | 不适用 | 已补：单实例（重复启动只激活已有主窗）、托盘常驻与关窗进托盘、开机自启（HKCU Run，设置面板可开关）、版本与关于（读宿主真实版本）、崩溃日志（panic hook 落盘）、托盘构建隔离到线程且失败可降级、多屏抓帧与录制坐标（虚拟桌面 + 输出匹配 + 前端 origin 贯通）、覆盖层跟随鼠标所在屏（`enter_overlay(display)` 全屏到该屏、退出按记录还原，`--overlay-probe` 已验）。正式安装包已出（CI `windows-installer` job 打 NSIS，`Stillframe_0.4.0_x64-setup.exe` 41.3 MB（含 FFmpeg），本机装/跑/卸往返验过；**包内 FFmpeg 已随包装到 `binaries\ffmpeg.exe`**，见 5.15；只剩代码签名） | P2 |
 
 其中三项是升级主线。G1 决定长截图能否真正替代 QQ；G2 决定录屏是否可交付；G3 决定“自动保存”是否名副其实。其余项按版本节奏补齐。
 
@@ -467,9 +467,9 @@
 
 **保持可替换**：查找顺序仍是「显式参数 → `STILLFRAME_FFMPEG` → 应用目录（`ffmpeg.exe` / `sidecars` / `binaries`）→ PATH」，所以想换自编版本（包括 LGPL 构建）只要覆盖这一个文件或设环境变量，程序不锁死；`ffmpeg_status` 会回报实际使用的路径，`shell-selfcheck` 里能直接看到装好后的路径指向安装目录。
 
-**许可**：essentials 构建是 GPL v3（带 libx264 等）。本项目只以子进程调用、不链接其代码，按 GPL 聚合处理：NOTICE.md 写明组件、许可、源码指引与替换方式。安装包体积约 +40 MB（压缩后）。
+**许可**：essentials 构建是 GPL v3（带 libx264 等）。本项目只以子进程调用、不链接其代码，按 GPL 聚合处理：NOTICE.md 写明组件、许可、源码指引与替换方式。安装包从 8.34 MB 涨到 **41.3 MB**（NSIS 压缩后；装好后 `binaries\ffmpeg.exe` 为 110.6 MB、FFmpeg 9.1 essentials）。
 
-**验收**：装包后 `ffmpeg_status.path` 应指向 `<安装目录>\binaries\ffmpeg.exe`（而非 `I:\ProgramFiles\ffmpeg\bin\ffmpeg.exe`），并真跑一次 `-version`；再录一段成片确认编码可用。
+**验收**：装包后 `ffmpeg_status.path` 指向 `<安装目录>\binaries/ffmpeg.exe`（实测 `I:\Temp\sf-install-test\binaries/ffmpeg.exe`，`ffmpeg version 9.1-essentials_build-www.gyan.dev`），11/11 自检通过；再用这份二进制单独编一段 2 秒 960×540 的 libx264 测试片（385,725 B，可解码）确认编码器齐备。整段录屏在本机受「预检发现整屏纯色（锁屏/远程会话断开）」拦住，面板如实报出该原因，属于环境未就绪，不是编码链问题。
 
 
 ## 6 质量与验收
