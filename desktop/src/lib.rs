@@ -1577,8 +1577,9 @@ fn record_loop(
     encoder.finish()
 }
 
-/// FFmpeg 在哪：显式参数 → 环境变量 → 应用目录（含 sidecars/）→ PATH。
-/// Windows 上大多数人不会把 ffmpeg 加进 PATH，所以把「和 exe 放一起」当作一等公民。
+/// FFmpeg 在哪：显式参数 → 环境变量 → 应用目录（含 binaries/、sidecars/）→ PATH。
+/// 正式安装包会把一份 FFmpeg 放到 `<安装目录>\binaries\ffmpeg.exe`，所以「和 exe 放一起」是一等公民：
+/// 新机器零配置也能录屏，同时仍尊重 STILLFRAME_FFMPEG 与 PATH 里的自定义版本。
 fn resolve_ffmpeg(explicit: Option<String>) -> String {
     if let Some(path) = explicit {
         if !path.trim().is_empty() {

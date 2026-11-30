@@ -262,7 +262,7 @@ probe 的三个开关可以叠加：`--probe-audio`（麦克风）、`--probe-sy
 
 不想开界面也能标定：`stillframe-desktop.exe --record-probe=<mp4 路径>:<秒数> [--probe-rect=x,y,w,h] [--probe-audio] [--probe-system] [--probe-annot=<json>]`，跑完把结果写到 `<mp4 路径>.log`，退出码 0/1。`--probe-annot` 会预置一组标注（见下节），用来核对「画在录屏条上的笔迹到底进没进成片」。
 
-FFmpeg 的查找顺序：命令参数 → 环境变量 `STILLFRAME_FFMPEG` → 应用目录（`ffmpeg.exe`、`sidecars/ffmpeg.exe`、`binaries/ffmpeg.exe`）→ PATH。都找不到时，点开始录制会直接报错退出，不会静默录出一段空文件。录屏面板打开时会先自查一次（命令 `ffmpeg_status`，不只是查文件在不在，还实跑一次 `-version` 确认真能用），缺了就在面板顶部写明已查过的三处与放法（`sidecars` 目录 / `STILLFRAME_FFMPEG` / PATH，放好重启），并给出下载页，不再让人猜。
+FFmpeg 的查找顺序：命令参数 → 环境变量 `STILLFRAME_FFMPEG` → 应用目录（`ffmpeg.exe`、`sidecars/ffmpeg.exe`、`binaries/ffmpeg.exe`）→ PATH。正式 Windows 安装包自带一份（`<安装目录>\binaries\ffmpeg.exe`，CI 出包时现取 gyan.dev 的 win64 essentials 构建），新机器不装任何东西也能录屏；想换成自己编的（含 LGPL 变体）时，用 `STILLFRAME_FFMPEG` 指过去或直接替换该文件即可。都找不到时，点开始录制会直接报错退出，不会静默录出一段空文件。录屏面板打开时会先自查一次（命令 `ffmpeg_status`，不只是查文件在不在，还实跑一次 `-version` 确认真能用），缺了就在面板顶部写明已查过的三处与放法（安装目录 `binaries` / `STILLFRAME_FFMPEG` / PATH，放好重启），并给出下载页，不再让人猜。
 
 编码这条链路可以脱离 GUI 单独验：`cargo run --manifest-path tools/recorder-check/Cargo.toml`——喂 90 帧合成画面给 FFmpeg，再用 `ffprobe` 核对编码、分辨率、帧数与时长；CI 里也有同名任务。
 
@@ -353,4 +353,4 @@ OCR 用 tesseract.js 的单例 worker，换语言时 terminate 重建，避免 w
 
 ## 许可
 
-[MIT](LICENSE)。本项目为独立实现，与腾讯 / QQ 无关联，未使用其任何代码或资源；「QQ」「截图」等名称仅用于说明功能对标关系。第三方组件（React、tesseract.js 与语言包、Tauri、xcap、windows-rs 等）的许可与不随包分发的 FFmpeg 说明见 [NOTICE.md](NOTICE.md)。
+[MIT](LICENSE)。本项目为独立实现，与腾讯 / QQ 无关联，未使用其任何代码或资源；「QQ」「截图」等名称仅用于说明功能对标关系。第三方组件（React、tesseract.js 与语言包、Tauri、xcap、windows-rs 等）与安装包自带 FFmpeg（GPL 构建，独立进程调用）的许可说明见 [NOTICE.md](NOTICE.md)。

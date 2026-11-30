@@ -152,6 +152,23 @@ jobs:
         # 前端先在这里编好。tauri 的 beforeBuildCommand 在 runner 上解析 `npm --prefix ..` 会跑偏
         # （实测报 D:\a\stillframe\package.json ENOENT），所以用 tauri.build.json 把那条命令关掉
         run: npm run build
+      - name: Fetch bundled FFmpeg
+        # 安装包自带一份 FFmpeg：新机器上不做任何配置也能录屏。
+        # 只取官方 win64 essentials 静态包里的 ffmpeg.exe，运行时装到 <安装目录>\binaries\ffmpeg.exe，
+        # 桌面壳按「exe 同目录 → binaries」的顺序解析（见 desktop/src/lib.rs 的 resolve_ffmpeg）。
+        # gyan.dev 的 essentials 是 GPL 构建；我们只以独立进程调用、不链接，按 GPL 聚合处理，
+        # 许可与源码指引写在 NOTICE.md。
+        shell: pwsh
+        run: |
+          $dir = "desktop/binaries"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP "ffmpeg-essentials.zip"
+          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP "ffmpeg") -Force
+          $exe = Get-ChildItem (Join-Path $env:RUNNER_TEMP "ffmpeg") -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          Copy-Item $exe.FullName (Join-Path $dir "ffmpeg.exe")
+          Get-Item (Join-Path $dir "ffmpeg.exe") | Select-Object Name, Length
+          & (Join-Path $dir "ffmpeg.exe") -version | Select-Object -First 1
       - name: Bundle NSIS
         working-directory: desktop
         # custom-protocol 由 CLI 加；只覆盖 beforeBuildCommand，其余配置仍读 tauri.conf.json

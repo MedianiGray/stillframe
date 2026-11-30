@@ -505,10 +505,10 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
         >
           <span className="shrink-0 font-mono text-[10px] tracking-wider text-amber-300/80">FFMPEG</span>
           <span>
-            桌面录屏要用 FFmpeg 编码，本机没找到（已查过应用目录 sidecars\、环境变量
-            STILLFRAME_FFMPEG、系统 PATH）。三种放法任选其一：把 ffmpeg.exe 放进 Stillframe 同级的
-            sidecars 目录；或设置环境变量 STILLFRAME_FFMPEG 指向该文件；或把它加进 PATH。放好后重启应用即可。
-            下载页：gyan.dev/ffmpeg/builds
+            桌面录屏要用 FFmpeg 编码，本机没找到（正式安装包自带一份，放在安装目录的 binaries\ 下；
+            已查过应用目录、环境变量 STILLFRAME_FFMPEG、系统 PATH）。补回来的三种放法任选其一：
+            把 ffmpeg.exe 放进 Stillframe 同级的 binaries 目录；或设置环境变量 STILLFRAME_FFMPEG 指向
+            该文件；或把它加进 PATH。放好后重启应用即可。下载页：gyan.dev/ffmpeg/builds
           </span>
         </div>
       ) : null}

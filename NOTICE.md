@@ -25,10 +25,18 @@ Stillframe 本体按 [MIT](LICENSE) 发布。下面前端与桌面壳直接依�
 
 传递依赖（`Cargo.lock` 里的其余 crate、`package-lock.json` 里的其余包）按各自 `LICENSE` 分发，未在此逐条列出；需要完整清单时可从这两份锁文件生成。
 
+## 安装包自带的外部程序
+
+| 组件 | 用途 | 许可 | 分发方式 |
+| --- | --- | --- | --- |
+| [FFmpeg](https://ffmpeg.org/)（gyan.dev 的 win64 essentials 静态构建，8.x） | 录屏编码与音轨合流 | **GPL v3**（该构建启用了 libx264 等 GPL 组件） | 以独立可执行文件 `binaries\ffmpeg.exe` 随 Windows 安装包分发，运行时以子进程调用，不与本项目代码链接（GPL 聚合） |
+
+FFmpeg 的完整源码与构建脚本见 <https://ffmpeg.org/download.html> 与 <https://www.gyan.dev/ffmpeg/builds/>；安装包内该文件的许可文本见上游压缩包中的 `LICENSE`。用户可随时用 `STILLFRAME_FFMPEG` 环境变量或替换 `binaries\ffmpeg.exe` 的方式改用自己编译的版本（含 LGPL 变体），本项目不限制这种替换。
+
 ## 不随包分发的东西
 
-- **FFmpeg**：录屏合流要它，但它是 160MB 级别的全量构建，没有塞进安装包。程序启动时按「命令参数 → `STILLFRAME_FFMPEG` → 应用目录 → PATH」查找，找不到会在录屏面板顶部提示。自行放入的 FFmpeg 请遵守其 LGPL/GPL 条款（取决于所选构建）。
-- **系统 WebView2**：桌面壳用微软 Edge WebView2 运行时渲染界面，属于系统组件，按微软的分发条款使用。
+- **系统 WebView2**：桌面壳用微软 Edge WebView2 运行时渲染界面，属于系统组件，按微软的分发条款使用。安装包用 `downloadBootstrapper` 方式在缺运行时引导下载，不含微软的二进制。
+- **tessdata 语言包**：只有 `chi_sim`、`eng` 两份（Apache-2.0）随包内置，其余语言按需在线取。
 
 ## 名称与商标
 

@@ -15,6 +15,9 @@ playwright-report/
 blob-report/
 .playwright/
 
+# 安装包自带的 FFmpeg：CI 出包前现下载（约 40 MB 压缩包），不进仓库
+desktop/binaries/
+
 # tauri / rust
 desktop/src-tauri/target/
 desktop/target/
