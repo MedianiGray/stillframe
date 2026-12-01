@@ -586,3 +586,22 @@ test('取字结果：存档带原文，导出 Markdown 能落文件', async ({ p
   await page.getByRole('button', { name: '查看这一张' }).first().click();
   await expect(page.getByText('附带的文字')).toBeVisible({ timeout: 10_000 });
 });
+
+const DARK_UI = fileURLToPath(new URL('../tools/ocr-bench/pages/dark-ui.png', import.meta.url));
+
+/**
+ * 深色界面截图不反色几乎读不出字（灰字压在深底上）。这条用例钉住"先反色再识别"
+ * 这条链路：同一张深色截图要能读出 LOCAL LIBRARY 这一行。
+ */
+test('取字：深色界面截图先反色，能读出界面标签', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '取字', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '捕捉台 · 取字' })).toBeVisible();
+  const input = page.getByTestId('open-image-input');
+  await input.waitFor({ state: 'attached' });
+  await input.setInputFiles(DARK_UI);
+
+  const output = page.locator('textarea').first();
+  await expect(output).toBeVisible({ timeout: 30_000 });
+  await expect(output).toHaveValue(/LOCAL LIBRARY/, { timeout: 120_000 });
+});
