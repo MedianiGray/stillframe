@@ -1,0 +1,69 @@
+name: Release
+
+# 为什么要单独一条流水线：ci.yml 里的 NSIS 作业只把安装包放进 Actions 工件，
+# 工件下载要登录 GitHub，普通用户拿不到；而「网页版只能在浏览器里用」这件事的解药
+# 就是桌面版安装包。所以打 tag 时把同一个包挂到 Release 上，公开可下、带校验和。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    name: Windows installer + Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Install Tauri CLI
+        # 与 ci.yml 同一条理由：本机没有 cargo-tauri，bundle 段只能用官方 CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Build frontend
+        run: npm run build
+      - name: Fetch bundled FFmpeg
+        # 与 ci.yml 保持一致：安装包自带一份 FFmpeg，新机器开箱能录屏
+        shell: pwsh
+        run: |
+          $dir = "desktop/binaries"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP "ffmpeg-essentials.zip"
+          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP "ffmpeg") -Force
+          $exe = Get-ChildItem (Join-Path $env:RUNNER_TEMP "ffmpeg") -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          Copy-Item $exe.FullName (Join-Path $dir "ffmpeg.exe")
+          Get-Item (Join-Path $dir "ffmpeg.exe") | Select-Object Name, Length
+      - name: Bundle NSIS
+        working-directory: desktop
+        run: cargo tauri build --bundles nsis --config tauri.build.json
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem desktop/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($exe.Name)" | Out-File -Encoding utf8 desktop/target/release/bundle/nsis/SHA256SUMS.txt
+          Get-Content desktop/target/release/bundle/nsis/SHA256SUMS.txt
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Stillframe ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            Windows 安装包（NSIS），自带 FFmpeg，装完即可截屏、录屏、贴图。
+
+            - 未做代码签名：首次运行 Windows 会拦一道 SmartScreen，点「更多信息 → 仍要运行」即可。
+            - 校验下载：把 `SHA256SUMS.txt` 里的哈希与本地文件比对（`Get-FileHash .\Stillframe_x.y.z_x64-setup.exe`）。
+            - 网页版不需要安装，打开 https://medianigray.github.io/stillframe/ 即可；差别在常驻能力——全局热键、贴图置顶、隐藏自身窗口只有桌面版有。
+          files: |
+            desktop/target/release/bundle/nsis/*.exe
+            desktop/target/release/bundle/nsis/SHA256SUMS.txt
