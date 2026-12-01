@@ -24,7 +24,7 @@ import { ScrollPanel } from './panels/ScrollPanel';
 import { RecordPanel } from './panels/RecordPanel';
 import { OcrPanel } from './panels/OcrPanel';
 import { TranslatePanel } from './panels/TranslatePanel';
-import { modeText, useLang } from '../lib/i18n';
+import { modeText, useLang, useT } from '../lib/i18n';
 
 interface WorkspaceProps {
   mode: ToolMode;
@@ -68,6 +68,7 @@ export function CaptureWorkspace({
 }: WorkspaceProps) {
   const toast = useToast();
   const lang = useLang();
+  const tt = useT();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [loading, setLoading] = useState(false);
   const [delay, setDelay] = useState<0 | 3 | 5>(0);
@@ -103,7 +104,7 @@ export function CaptureWorkspace({
       } catch (error) {
         if (attempt === 1) {
           toast(
-            `窗口没能自动亮回来：${errText(error, '请点任务栏里的 Stillframe')}`,
+            `窗口没能自动亮回来：${errText(error, tt('cwTaskbarHint'))}`,
             'warn',
           );
         } else {
@@ -122,7 +123,7 @@ export function CaptureWorkspace({
     try {
       await nativeHideSelf();
     } catch (error) {
-      toast(`隐藏窗口失败：${errText(error, '画面里可能带着本窗口')}`, 'warn');
+      toast(`隐藏窗口失败：${errText(error, tt('cwSelfInShot'))}`, 'warn');
     }
     await new Promise((resolve) => setTimeout(resolve, 180));
     // 看门狗：抓屏若卡住（DXGI 无响应），finally 永远不会跑到，窗口就会一直藏着
@@ -148,7 +149,7 @@ export function CaptureWorkspace({
       setWindows(visible);
       setWindowId((current) => (current && visible.some((row) => row.id === current) ? current : visible[0]?.id ?? null));
     } catch (error) {
-      toast(errText(error, '读窗口列表失败'), 'warn');
+      toast(errText(error, tt('cwWindowListFailed')), 'warn');
     } finally {
       setWindowsBusy(false);
     }
@@ -165,12 +166,12 @@ export function CaptureWorkspace({
     setLoading(true);
     try {
       const image = await nativeCaptureWindow(id);
-      if (!image) throw new Error('窗口画面没有返回');
+      if (!image) throw new Error(tt('cwNoWindowFrame'));
       const rect: Rect = { x: 0, y: 0, w: image.width, h: image.height };
       if (mode === 'snap') setState({ kind: 'edit', image, rect });
       else setState(mode === 'ocr' ? { kind: 'ocr', image } : { kind: 'translate', image });
     } catch (error) {
-      toast(errText(error, '窗口截图失败'), 'warn');
+      toast(errText(error, tt('cwWindowShotFailed')), 'warn');
     } finally {
       setLoading(false);
     }
@@ -189,7 +190,7 @@ export function CaptureWorkspace({
       else if (mode === 'translate') setState({ kind: 'translate', image });
       else setState({ kind: 'edit', image, rect });
     } catch (error) {
-      toast(errText(error, '这张图读不出来'), 'warn');
+      toast(errText(error, tt('cwBadImage')), 'warn');
     } finally {
       setLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -232,7 +233,7 @@ export function CaptureWorkspace({
       return display.id;
     } catch (error) {
       toast(
-        `没能铺满屏幕，改为窗口内框选：${errText(error, '原因不明')}`,
+        `没能铺满屏幕，改为窗口内框选：${errText(error, tt('cwReasonUnknown'))}`,
         'warn',
       );
       return undefined;
@@ -270,7 +271,7 @@ export function CaptureWorkspace({
         } else {
           // 单帧类（截图 / OCR / 翻译）抓一张就够，不轮询。
           const frame = await grabWithoutSelf(display);
-          if (!frame) throw new Error('原生抓帧没有返回画面');
+          if (!frame) throw new Error(tt('cwNoNativeFrame'));
           setState({ kind: 'selecting', mode: target, frame, session: null });
         }
         return;
@@ -282,8 +283,8 @@ export function CaptureWorkspace({
     } catch (error) {
       stopSession();
       exitOverlay();
-      const message = errText(error, '无法开始捕捉');
-      toast(message.includes('Permission') || message.includes('denied') ? '你取消了屏幕授权' : message, 'warn');
+      const message = errText(error, tt('cwCannotStart'));
+      toast(message.includes('Permission') || message.includes('denied') ? tt('cwPermDenied') : message, 'warn');
     } finally {
       setLoading(false);
       setCountdown(null);
@@ -319,7 +320,7 @@ export function CaptureWorkspace({
     }
     if (target === 'scroll') {
       if (!session) {
-        toast('长图需要持续抓帧，请改用浏览器屏幕共享', 'warn');
+        toast(tt('cwScrollNeedsShare'), 'warn');
         return;
       }
       setState({ kind: 'scroll', image, rect, session });
@@ -327,7 +328,7 @@ export function CaptureWorkspace({
     }
     if (target === 'record') {
       if (!session) {
-        toast('录屏需要持续抓帧，请改用浏览器屏幕共享', 'warn');
+        toast(tt('cwRecordNeedsShare'), 'warn');
         return;
       }
       setState({ kind: 'record', rect, session });
@@ -360,7 +361,7 @@ export function CaptureWorkspace({
       const session = await reopenSession(false);
       setState({ kind: 'scroll', image: canvas, rect, session });
     } catch (error) {
-      toast(errText(error, '长截图需要再授权一次屏幕捕捉'), 'warn');
+      toast(errText(error, tt('cwScrollReauth')), 'warn');
     } finally {
       setLoading(false);
     }
@@ -372,7 +373,7 @@ export function CaptureWorkspace({
       const session = await reopenSession(true);
       setState({ kind: 'record', rect, session });
     } catch (error) {
-      toast(errText(error, '录屏需要再授权一次屏幕捕捉'), 'warn');
+      toast(errText(error, tt('cwRecordReauth')), 'warn');
     } finally {
       setLoading(false);
     }
@@ -409,14 +410,14 @@ export function CaptureWorkspace({
         frame={state.frame}
         hint={
           state.mode === 'ocr'
-            ? '框选识别文字 · 双击快速完成 · 右键退出'
+            ? tt('hintOcr')
             : state.mode === 'translate'
-              ? '框选翻译文字 · 双击快速完成 · 右键退出'
+              ? tt('hintTranslate')
               : state.mode === 'record'
-                ? '框选录屏区域 · 双击快速开始 · 右键退出'
+                ? tt('hintRecord')
                 : state.mode === 'scroll'
-                  ? '框选长截图区域 · 双击快速完成 · 右键退出'
-                  : '拖动框选区域 · 双击快速完成 · 右键退出'
+                  ? tt('hintScroll')
+                  : tt('hintSnap')
         }
         onCancel={() => {
           exitOverlay();
@@ -504,7 +505,7 @@ export function CaptureWorkspace({
       {dragOver ? (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-ink-900/70">
           <div className="border border-dashed border-amber/60 bg-ink-850 px-6 py-4 text-[13px] text-paper/85">
-            松手就把这张图送进{mode === 'ocr' ? '取字' : mode === 'translate' ? '译屏' : '标注台'}
+            {tt('cwDropTarget', { target: mode === 'ocr' ? tt('tabOcr') : mode === 'translate' ? tt('tabTranslate') : tt('tabAnnotate') })}
           </div>
         </div>
       ) : null}
@@ -549,7 +550,7 @@ export function CaptureWorkspace({
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button type="button" className="btn btn-accent !px-4 !py-2.5 text-[13px]" disabled={loading} onClick={() => start(mode)}>
-              {loading ? '正在请求屏幕授权' : '开始捕捉'}
+              {loading ? tt('cwRequestingPerm') : tt('cwStartCap')}
               <ArrowRight size={15} />
             </button>
             <button
@@ -557,10 +558,10 @@ export function CaptureWorkspace({
               className="btn !px-3 !py-2.5 text-[13px]"
               disabled={loading}
               onClick={() => fileInputRef.current?.click()}
-              title="打开本地图片，直接进标注台 / 取字 / 译屏（也可以把图片拖进窗口）"
+              title={tt('cwDropHint')}
             >
               <ImagePlus size={15} />
-              打开图片
+              {tt('cwOpenImage')}
             </button>
             {mode === 'snap' || mode === 'ocr' || mode === 'translate' ? (
               <div className="flex items-center gap-1.5">
@@ -575,23 +576,23 @@ export function CaptureWorkspace({
                         : 'border-ink-600/60 text-muted hover:border-ink-500 hover:text-paper/80'
                     }`}
                     onClick={() => setDelay(seconds)}
-                    title={seconds === 0 ? '立即取帧' : `等 ${seconds} 秒再取帧，留时间展开菜单/右键`}
+                    title={seconds === 0 ? tt('cwCaptureNow') : tt('cwDelayTip', { s: seconds })}
                   >
-                    {seconds === 0 ? '立即' : `${seconds}s`}
+                    {seconds === 0 ? tt('cwNow') : `${seconds}s`}
                   </button>
                 ))}
               </div>
             ) : null}
             <span className="font-mono text-[10px] tracking-wider text-muted">
               {host === 'web'
-                ? '网页端每次需浏览器授权 · 桌面端无此步骤'
+                ? tt('capNoteWeb')
                 : host === 'android'
-                  ? 'Android 壳走系统录屏授权 · 首次会弹一次'
-                  : '桌面壳直接调用系统截屏 · 无需授权'}
+                  ? tt('capNoteAndroid')
+                  : tt('capNoteDesktop')}
             </span>
           </div>
           <p className="mt-2 font-mono text-[10px] tracking-wider text-muted">
-            {host === 'tauri' ? 'Ctrl+Alt+Q 呼出快捷浮窗 · 主键 Ctrl+Alt+S / C / R / O / F（被占用时自动换 Ctrl+Shift+同字母）直接进入对应模式' : ''}
+            {host === 'tauri' ? tt('hotkeyTip') : ''}
           </p>
 
           {host === 'tauri' && singleFrameMode ? (
@@ -628,7 +629,7 @@ export function CaptureWorkspace({
                 disabled={windowsBusy}
                 onClick={() => void refreshWindows()}
               >
-                {windowsBusy ? '刷新中' : '刷新'}
+                {windowsBusy ? tt('cwRefreshing') : tt('cwRefresh')}
               </button>
             </div>
           ) : null}
@@ -660,10 +661,10 @@ export function CaptureWorkspace({
             <ShieldAlert size={14} className="mt-0.5 shrink-0 text-signal-warn/80" />
             <p className="text-[11.5px] leading-5 text-muted">
               {host === 'web'
-                ? '网页端受浏览器沙箱限制：截屏必须由你逐次授权，无法全局热键，也无法隐藏自身窗口或让贴图常驻最前。这三项在桌面端由系统接口实现，源码见仓库 desktop 目录。'
+                ? tt('capLimitWeb')
                 : host === 'android'
-                  ? 'Android 壳已接管系统截屏与悬浮窗。录屏需要一次 MediaProjection 授权，且系统要求常驻一条前台通知；连续取帧走 PNG 回传，帧率受限于系统截屏耗时。'
-                  : '桌面壳已接管系统截屏、置顶贴图与全局热键，截图前会自动收起自身窗口。录屏为原生连续抓帧并按 30fps 排帧，实测 1080p 区域约 20–30fps（抓帧 8–29ms/帧，视桌面内容与机器而定）；点「开始录制」后要先等首帧就绪，按钮显示「准备中…」。'}
+                  ? tt('capLimitAndroid')
+                  : tt('capLimitDesktop')}
             </p>
           </div>
         </div>
