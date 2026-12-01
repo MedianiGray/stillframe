@@ -19,6 +19,10 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
   const [items, setItems] = useState<ShotMeta[]>([]);
   const [selected, setSelected] = useState<ShotRecord | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  // 图库攒到几十张以后，找一张靠肉眼扫；QQ 的历史列表带类型切换，
+  // 这里补一个更朴素的口径：按类型筛 + 按取字内容/日期搜。
+  const [query, setQuery] = useState('');
+  const [kindFilter, setKindFilter] = useState<'all' | ShotMeta['kind']>('all');
 
   const load = useCallback(async () => {
     try {
@@ -49,6 +53,14 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
 
   const totalBytes = items.reduce((sum, item) => sum + item.bytes, 0);
 
+  const needle = query.trim().toLowerCase();
+  const shown = items.filter((item) => {
+    if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
+    if (!needle) return true;
+    const stamp = new Date(item.createdAt).toLocaleString(lang === 'en' ? 'en-GB' : 'zh-CN', { hour12: false });
+    return (item.text ?? '').toLowerCase().includes(needle) || stamp.toLowerCase().includes(needle);
+  });
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-600/50 px-5 py-3">
@@ -59,6 +71,31 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
           </span>
         </div>
         <div className="flex items-center gap-2">
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={tt('libSearch')}
+            aria-label={tt('libSearch')}
+            data-testid="lib-search"
+            className="w-[220px] border border-ink-600 bg-ink-850 px-2 py-1.5 text-[12px] text-paper placeholder:text-muted focus:border-amber/70 focus:outline-none"
+          />
+          {(['all', 'image', 'video'] as const).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className={`border px-2 py-1.5 font-mono text-[11px] uppercase tracking-wide ${
+                kindFilter === kind
+                  ? 'border-amber/70 bg-amber/10 text-amber'
+                  : 'border-ink-600 text-muted hover:text-paper'
+              }`}
+              aria-pressed={kindFilter === kind}
+              data-testid={`lib-kind-${kind}`}
+              onClick={() => setKindFilter(kind)}
+            >
+              {kind === 'all' ? tt('libFilterAll') : kind === 'image' ? tt('libFilterImage') : tt('libFilterVideo')}
+            </button>
+          ))}
           <button
             type="button"
             className="btn !py-1.5 text-[12px]"
@@ -90,13 +127,37 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
           </button>
         </div>
       ) : (
-        <div className="grid flex-1 grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3 overflow-y-auto p-5">
-          {items.map((item) => (
-            <button
+        <div className="grid flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(180px,1fr))] content-start items-start gap-3 overflow-y-auto p-5">
+          {shown.length === 0 ? (
+            <div className="col-span-full flex flex-col items-center justify-center gap-3 py-16">
+              <p className="text-[13px] text-muted">{tt('libNoMatch')}</p>
+              <button
+                type="button"
+                className="btn !py-1.5 text-[12px]"
+                onClick={() => {
+                  setQuery('');
+                  setKindFilter('all');
+                }}
+              >
+                {tt('libClearFilter')}
+              </button>
+            </div>
+          ) : null}
+          {shown.map((item) => (
+            <div
               key={item.id}
-              type="button"
-              className="group relative flex flex-col border border-ink-600/60 bg-ink-850 text-left transition-colors hover:border-amber/60"
+              role="button"
+              tabIndex={0}
+              aria-label={tt('libOpen')}
+              // 卡片本体不能再用 <button>：右上角"删除这张"是嵌在里面的第二个按钮，
+              // 交互元素套交互元素，点删除会被外层吞掉（实测点了只打开预览、没删掉）。
+              className="group relative flex cursor-pointer flex-col border border-ink-600/60 bg-ink-850 text-left transition-colors hover:border-amber/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber"
               onClick={() => open(item.id)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                void open(item.id);
+              }}
             >
               <div className="flex h-[120px] items-center justify-center overflow-hidden bg-ink-900">
                 {item.thumb ? (
@@ -105,15 +166,42 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
                   <span className="font-mono text-[10px] text-muted">{item.kind === 'video' ? 'VIDEO' : 'IMAGE'}</span>
                 )}
               </div>
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label={tt('libDeleteCard')}
+                title={tt('libDeleteCard')}
+                className="absolute right-1 top-1 z-10 flex h-6 w-6 items-center justify-center border border-ink-600 bg-ink-900/85 text-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-paper focus-visible:opacity-100"
+                onClick={async (event) => {
+                  event.stopPropagation();
+                  await deleteShot(item.id);
+                  if (selected?.id === item.id) setSelected(null);
+                  await load();
+                  toast(tt('libDeleted'), 'ok');
+                }}
+                onKeyDown={async (event) => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  await deleteShot(item.id);
+                  if (selected?.id === item.id) setSelected(null);
+                  await load();
+                  toast(tt('libDeleted'), 'ok');
+                }}
+              >
+                <Trash2 size={12} />
+              </span>
               <div className="flex items-center justify-between border-t border-ink-600/60 px-2 py-1.5">
                 <span className="font-mono text-[10px] text-muted">
-                  {new Date(item.createdAt).toLocaleString(lang === 'en' ? 'en-GB' : 'zh-CN', {
-                    hour12: false,
-                  }).slice(5, 16)}
+                  {new Date(item.createdAt)
+                    .toLocaleString(lang === 'en' ? 'en-GB' : 'zh-CN', { hour12: false })
+                    // 只留"月/日 时:分"，后面的秒和年份对找图没意义；别把秒前的冒号也切进去
+                    .replace(/:\d{2}$/, '')
+                    .slice(5)}
                 </span>
                 <span className="font-mono text-[10px] text-muted">{(item.bytes / 1024).toFixed(0)}K</span>
               </div>
-            </button>
+            </div>
           ))}
         </div>
       )}

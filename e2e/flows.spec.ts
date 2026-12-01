@@ -531,3 +531,35 @@ test('双击已有矩形：选中后可改色，Delete 只删这一条', async (
     .poll(async () => (await readAvg()).n, { timeout: 5_000, message: 'Delete 之后不该还有墨迹' })
     .toBe(0);
 });
+
+/** 图库攒起来之后得找得到、删得掉：类型筛选、按取字/日期搜、卡片上直接删。 */
+test('图库：类型筛选与搜索能筛空，卡片上能直接删掉一张', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await openSample(page, '截图', '捕捉台 · 截图');
+  await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 40_000 });
+
+  const downloading = page.waitForEvent('download', { timeout: 30_000 });
+  await page.locator('button[title="保存 Ctrl+S"]').click();
+  await downloading;
+
+  await page.getByRole('button', { name: '图库', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '图库', level: 1 })).toBeVisible();
+  await expect(page.locator('img[alt=""]').first()).toBeVisible();
+
+  // 只有截图、没有录屏：筛「录屏」应当空，并给出"清掉筛选"的出口
+  await page.getByTestId('lib-kind-video').click();
+  await expect(page.getByText('没有匹配的记录')).toBeVisible();
+  await page.getByRole('button', { name: '清掉筛选', exact: true }).click();
+  await expect(page.getByText('没有匹配的记录')).toHaveCount(0);
+
+  // 搜一个必然不存在的词，再把搜索框清空恢复
+  const search = page.getByTestId('lib-search');
+  await search.fill('绝对不存在的关键词zzz');
+  await expect(page.getByText('没有匹配的记录')).toBeVisible();
+  await search.fill('');
+  await expect(page.getByText('没有匹配的记录')).toHaveCount(0);
+
+  // 卡片右上角的删除：删完只剩空库
+  await page.getByRole('button', { name: '删除这张' }).first().click({ force: true });
+  await expect(page.getByText('还没有存下来的画面')).toBeVisible();
+});
