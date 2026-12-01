@@ -3,7 +3,7 @@ name: Pages
 # 把网页端直接发到 GitHub Pages：https://<user>.github.io/stillframe/
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, site-deploy]
   workflow_dispatch:
 
 permissions:
