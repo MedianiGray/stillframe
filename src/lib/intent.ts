@@ -46,6 +46,27 @@ const ACTION_LABEL: Record<SuggestedAction, string> = {
   keep: '保留原图',
 };
 
+/** 英文口径：判读结果的展示名，判断逻辑与内部 kind/script 值保持不动。 */
+const KIND_LABEL_EN: Record<ContentKind, string> = {
+  code: 'Code snippet',
+  table: 'Tabular text',
+  list: 'List',
+  prose: 'Body text',
+};
+
+const SCRIPT_LABEL_EN: Record<ScriptKind, string> = {
+  zh: 'Chinese',
+  en: 'English',
+  mixed: 'Mixed',
+  num: 'Numbers',
+};
+
+const ACTION_LABEL_EN: Record<SuggestedAction, string> = {
+  copy: 'Copy text',
+  translate: 'Translate',
+  keep: 'Keep image',
+};
+
 /** 代码特征行：出现这些记号多半是在抄代码，而不是抄文章。 */
 const CODE_MARKS = [
   '{', '}', ';', '=>', 'def ', 'function', 'import ', 'const ', 'let ', 'class ',
@@ -102,7 +123,7 @@ function looksLikeList(lines: string[]): boolean {
 /**
  * 判读一段识别结果。文字太少、或读不出结构时返回 null——宁可不建议，也不要瞎建议。
  */
-export function detectContent(rawText: string): ContentRead | null {
+export function detectContent(rawText: string, lang: 'zh' | 'en' = 'zh'): ContentRead | null {
   const text = rawText ?? '';
   const compact = text.replace(/\s+/g, '');
   if (compact.length < 8) return null;
@@ -120,23 +141,28 @@ export function detectContent(rawText: string): ContentRead | null {
   const suggest: SuggestedAction = script === 'en' && kind !== 'code' ? 'translate' : 'copy';
 
   const detail: string[] = [];
+  const en = lang === 'en';
+  const lineWord = en ? (bodyLines.length === 1 ? 'line' : 'lines') : '行';
   if (kind === 'table') {
     const cols = bodyLines.map((line) => line.trim().split(/\t|\s{2,}/).length);
-    detail.push(`${bodyLines.length} 行`);
-    detail.push(`最多 ${Math.max(...cols)} 列`);
+    detail.push(`${bodyLines.length} ${lineWord}`);
+    detail.push(en ? `up to ${Math.max(...cols)} cols` : `最多 ${Math.max(...cols)} 列`);
   } else if (kind === 'code') {
-    detail.push(`${bodyLines.length} 行`);
-    detail.push('保留缩进');
+    detail.push(`${bodyLines.length} ${lineWord}`);
+    detail.push(en ? 'indent kept' : '保留缩进');
   } else {
-    detail.push(`${bodyLines.length} 行`);
-    if (compact.length >= 60) detail.push(`${compact.length} 字符`);
+    detail.push(`${bodyLines.length} ${lineWord}`);
+    if (compact.length >= 60) detail.push(en ? `${compact.length} chars` : `${compact.length} 字符`);
   }
 
+  const scriptLabel = en ? SCRIPT_LABEL_EN[script] : SCRIPT_LABEL[script];
+  const kindLabel = en ? KIND_LABEL_EN[kind] : KIND_LABEL[kind];
+  const sep = en ? (script === 'num' ? ' · ' : ' ') : '';
   return {
     kind,
     script,
-    summary: `${SCRIPT_LABEL[script]}${KIND_LABEL[kind]} · ${detail.join(' · ')}`,
+    summary: `${scriptLabel}${sep}${kindLabel} · ${detail.join(' · ')}`,
     suggest,
-    actionLabel: ACTION_LABEL[suggest],
+    actionLabel: en ? ACTION_LABEL_EN[suggest] : ACTION_LABEL[suggest],
   };
 }

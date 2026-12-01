@@ -9,7 +9,7 @@
  * 为什么不把字符串散在各组件里：`t()` 走一个模块级小 store，
  * 语言一变所有订阅组件一起重渲染，不用把 lang 一路当 props 传。
  */
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { QQ_TEXT, QQ_TEXT_EN, type QqTextKey } from './qqspec';
 
 export type Lang = 'zh' | 'en';
@@ -36,11 +36,16 @@ export function subscribeLang(listener: Listener): () => void {
   };
 }
 
-/** 供组件订阅语言变化；返回当前语言。 */
+/**
+ * 供组件订阅语言变化；返回当前语言。
+ *
+ * 走 `useSyncExternalStore` 而不是 useState + useEffect：早期版本在 useEffect
+ * 里才订阅，而语言是设置加载完才 setLang 的，抢在订阅之前设过的组件会一直
+ * 拿着挂载时的 'zh'（ToastProvider 就是这样，切英文后 toast 的关闭按钮
+ * 还叫"关闭提示"）。这个 hook 每次读 store 当前值，不存在漏订阅。
+ */
 export function useLang(): Lang {
-  const [lang, setLocal] = useState<Lang>(current);
-  useEffect(() => subscribeLang(() => setLocal(getLang())), []);
-  return lang;
+  return useSyncExternalStore(subscribeLang, getLang, getLang);
 }
 
 

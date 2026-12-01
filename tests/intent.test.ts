@@ -60,3 +60,23 @@ describe('识别结果的内容判读', () => {
     expect(read!.script).toBe('num');
   });
 });
+
+describe('intent 英文口径', () => {
+  it('同一段英文正文在英文界面给出英文判读，内部 kind/script 不变', () => {
+    const zh = detectContent('This paragraph is plain English prose with two lines.\nIt stays prose either way.');
+    const en = detectContent('This paragraph is plain English prose with two lines.\nIt stays prose either way.', 'en');
+    expect(zh).not.toBeNull();
+    expect(en).not.toBeNull();
+    expect(en!.kind).toBe(zh!.kind);
+    expect(en!.script).toBe(zh!.script);
+    expect(en!.summary).toMatch(/^English Body text · 2 lines/);
+    expect(en!.actionLabel).toBe('Translate');
+    expect(en!.summary).not.toMatch(/[\u4e00-\u9fff]/);
+  });
+
+  it('中文界面下英文正文仍按原来的中文口径展示', () => {
+    const zh = detectContent('Plain English prose here, nothing special.\nSecond line of the same body.');
+    expect(zh!.summary).toMatch(/^英文正文/);
+    expect(zh!.actionLabel).toBe('翻译');
+  });
+});

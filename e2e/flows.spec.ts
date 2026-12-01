@@ -270,9 +270,13 @@ test('界面语言：切成英文后导航与页面标题跟着换，设置里�
   // 切到设置，语言下拉要能看见并选回中文
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+  // 先在英文态存一次：toast 的关闭按钮必须也叫 Dismiss —— 早期挂载就定死
+  // 语言的组件（ToastProvider）曾经切到英文还写「关闭提示」，是漏订阅导致的
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Dismiss' }).first()).toBeVisible();
+
+  // 设置面板是「改草稿、点保存才生效」，语言也走同一条路径：选回中文再保存
   await page.getByTestId('settings-lang').selectOption('zh');
-  // 设置面板是「改草稿、点保存才生效」，语言也走同一条路径
-  // 草稿还是英文，保存按钮当下就叫 Save，点了才切回中文
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: '设置', level: 1 })).toBeVisible();
 });

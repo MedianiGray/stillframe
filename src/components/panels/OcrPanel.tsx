@@ -54,7 +54,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
   const autoRanRef = useRef(false);
   const preview = useMemo(() => image.toDataURL('image/png'), [image]);
   // 识别结果一出来就说清楚「这是什么」，并预选一个动作；判读随编辑实时更新。
-  const read = useMemo(() => detectContent(text), [text]);
+  const read = useMemo(() => detectContent(text, uiLang), [text, uiLang]);
 
   const run = async () => {
     setBusy(true);
@@ -257,6 +257,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                 title={tt('ocrAdviceNote')}
               >
                 {t('ocrApply', uiLang)}
+                {uiLang === 'en' ? ' ' : ''}
                 {read.actionLabel}
               </button>
             </div>
