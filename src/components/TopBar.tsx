@@ -14,7 +14,10 @@ export function isDesktopShell(): boolean {
   return Boolean(w.__TAURI_INTERNALS__ || w.isTauri);
 }
 
+import { useT } from '../lib/i18n';
+
 export function TopBar({ mode, title, subtitle }: TopBarProps) {
+  const tt = useT();
   const [open, setOpen] = useState(false);
   const desktop = isDesktopShell();
 
@@ -36,7 +39,7 @@ export function TopBar({ mode, title, subtitle }: TopBarProps) {
           type="button"
           className="btn btn-ghost !px-2 !py-1.5"
           onClick={() => setOpen((v) => !v)}
-          aria-label="快捷键与使用说明"
+          aria-label={tt('topHotkeys')}
         >
           <HelpCircle size={15} />
         </button>

@@ -413,6 +413,15 @@ const ZH = {
   ocrCopiedPara: '已复制第 {i} 段',
   ocrMdTip: '按当前视图导出 Markdown：清单补「-」，代码包代码块',
   ocrCopiedCollapsed: '已复制，已收起取字台',
+  appGotIt: '知道了',
+  topHotkeys: '快捷键与使用说明',
+  toastClose: '关闭提示',
+  widthTip: '{label}线宽',
+  wThin: '细',
+  wMid: '中',
+  wThick: '粗',
+  redoTip: '重做 Ctrl+Y',
+  freezeAlt: '屏幕冻结帧',
 };
 
 const EN: typeof ZH = {
@@ -740,6 +749,15 @@ const EN: typeof ZH = {
   ocrCopiedPara: 'Copied paragraph {i}',
   ocrMdTip: 'Export Markdown from the current view: lists get "-", code gets fences',
   ocrCopiedCollapsed: 'Copied · extract panel collapsed',
+  appGotIt: 'Got it',
+  topHotkeys: 'Hotkeys and how-to',
+  toastClose: 'Dismiss',
+  widthTip: '{label} width',
+  wThin: 'thin',
+  wMid: 'medium',
+  wThick: 'thick',
+  redoTip: 'Redo Ctrl+Y',
+  freezeAlt: 'Frozen screen frame',
 };
 
 export type MessageKey = keyof typeof ZH;

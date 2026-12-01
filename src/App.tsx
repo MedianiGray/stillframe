@@ -13,7 +13,7 @@ import { QQ_TEXT } from './lib/qqspec';
 import { useToast } from './components/Toasts';
 import type { Settings } from './lib/settings';
 import type { ToolMode, ViewId } from './lib/types';
-import { MODE_LABEL as MODE_KEY, modeText, setLang, t, useLang } from './lib/i18n';
+import { MODE_LABEL as MODE_KEY, modeText, setLang, t, useLang, useT } from './lib/i18n';
 
 const PIN_LIMIT = 20;
 
@@ -33,6 +33,7 @@ const TITLES = (mode: ToolMode, lang: 'zh' | 'en') => {
 
 export default function App() {
   const toast = useToast();
+  const tt = useT();
   const [view, setView] = useState<ViewId>('capture');  const [mode, setMode] = useState<ToolMode>('snap');
   const [settings, setSettings] = useState<Settings>(() => loadSettings());
   const [pins, setPins] = useState<PinItem[]>([]);
@@ -155,7 +156,7 @@ export default function App() {
               type="button"
               onClick={() => setHotkeyRemaps([])}
               className="ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] text-sky-200/60 transition-colors hover:bg-white/10 hover:text-sky-100"
-              title="知道了"
+              title={tt('appGotIt')}
             >
               <X className="h-3 w-3" />
             </button>
@@ -176,7 +177,7 @@ export default function App() {
               type="button"
               onClick={() => setHotkeyIssues([])}
               className="ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] text-amber-200/60 transition-colors hover:bg-white/10 hover:text-amber-100"
-              title="知道了"
+              title={tt('appGotIt')}
             >
               <X className="h-3 w-3" />
             </button>

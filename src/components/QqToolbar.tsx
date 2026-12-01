@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import type { AnnotationKind } from '../lib/types';
 import { QQ_FILTERS, QQ_PALETTE, QQ_TOOLS, QQ_WIDTHS, type QqFilterId } from '../lib/qqspec';
-import { useQqText } from '../lib/i18n';
+import { useQqText, useT } from '../lib/i18n';
 
 export interface QqToolbarState {
   tool: AnnotationKind;
@@ -85,6 +85,7 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
   const [filterOpen, setFilterOpen] = useState(false);
   const active = state.tool;
   const qq = useQqText();
+  const tt = useT();
 
   return (
     <div className="pointer-events-auto flex flex-col items-end gap-1.5">
@@ -173,7 +174,7 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
               <button
                 key={item.value}
                 type="button"
-                title={`${item.label}线宽`}
+                title={tt('widthTip', { label: tt(item.value === 1 ? 'wThin' : item.value === 3 ? 'wMid' : 'wThick') })}
                 className={`flex h-[24px] w-[24px] items-center justify-center rounded-[2px] ${
                   state.weight === item.value ? BTN_ON : 'hover:bg-white/10'
                 }`}
@@ -219,7 +220,7 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
         </button>
         <button
           type="button"
-          title="重做 Ctrl+Y"
+          title={tt('redoTip')}
           className={BTN}
           disabled={!state.canRedo}
           onClick={actions.onRedo}

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertTriangle, Check, Info, X } from 'lucide-react';
+import { useT } from '../lib/i18n';
 
 type ToastKind = 'ok' | 'warn' | 'info';
 
@@ -19,6 +20,7 @@ export function useToast(): PushToast {
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const tt = useT();
   const [items, setItems] = useState<ToastItem[]>([]);
   const counter = useRef(0);
 
@@ -54,7 +56,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <p className="flex-1 text-[12.5px] leading-5 text-paper/90">{item.message}</p>
             <button
               type="button"
-              aria-label="关闭提示"
+              aria-label={tt('toastClose')}
               className="text-muted hover:text-paper"
               onClick={() => setItems((prev) => prev.filter((row) => row.id !== item.id))}
             >

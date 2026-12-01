@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, X } from 'lucide-react';
 import type { Rect } from '../lib/types';
 import { isSelectionUsable, resolveSelection } from '../lib/selection';
-import { useQqText } from '../lib/i18n';
+import { useQqText, useT } from '../lib/i18n';
 
 interface SelectionOverlayProps {
   frame: HTMLCanvasElement;
@@ -25,6 +25,7 @@ const MAG_ZOOM = 8;
 
 export function SelectionOverlay({ frame, hint, onCancel, onConfirm }: SelectionOverlayProps) {
   const qq = useQqText();
+  const tt = useT();
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const [mods, setMods] = useState({ alt: false, shift: false });
@@ -225,7 +226,7 @@ export function SelectionOverlay({ frame, hint, onCancel, onConfirm }: Selection
     >
       <canvas
         ref={frameRef}
-        aria-label="屏幕冻结帧"
+        aria-label={tt('freezeAlt')}
         className="pointer-events-none absolute inset-0 h-full w-full"
       />
 
