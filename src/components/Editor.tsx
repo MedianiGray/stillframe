@@ -309,12 +309,29 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     }
   };
 
-  /** 双击已有文字：把输入框挂在该文字原位置并带上原文，Enter 提交即改写。 */
+  /**
+   * 改选中那条标注的某个字段。工具条上的颜色、线宽、马赛克粒度、字号都先落在这条路径上：
+   * 选中了就当场改它，没选中才只改"下一次要画"的默认值。
+   */
+  const updateSelected = (fn: (item: Annotation) => Annotation) => {
+    const target = selectedId ? annotations.find((item) => item.id === selectedId) : null;
+    if (!target) return;
+    commit(annotations.map((item) => (item.id === target.id ? fn(item) : item)));
+  };
+
+  /**
+   * 双击已有标注：文字进改写，其余（矩形/箭头/马赛克/序号/高亮）先选中，
+   * 选中之后工具条的颜色、线宽、Delete 才作用到这一条上，而不是只对下一笔生效。
+   */
   const handleDoubleClick = (event: ReactMouseEvent<HTMLCanvasElement>) => {
     const point = toImagePoint(event as unknown as ReactPointerEvent<HTMLCanvasElement>);
     const hitId = hitTest(viewAnnotations, point, hitTolerance());
     const target = hitId ? viewAnnotations.find((item) => item.id === hitId) : null;
-    if (!target || target.kind !== 'text') return;
+    if (!target) return;
+    if (target.kind !== 'text') {
+      setSelectedId(target.id);
+      return;
+    }
     setSelectedId(target.id);
     // 延到下一轮宏任务再挂：dblclick 自己的默认焦点切换在本轮事件末尾执行，
     // 当场挂出来的输入框会被那一刻的 blur 直接提交掉（和单击时同一个坑）。
@@ -639,17 +656,26 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
             }}
             actions={{
               onTool: setTool,
-              onColor: setColor,
-              onWeight: setWeight,
-              onMosaicBlock: setMosaicBlock,
-              onFontSize: setFontSize,
+              onColor: (color: string) => {
+                setColor(color);
+                updateSelected((item) => (item.kind === 'mosaic' ? item : { ...item, color }));
+              },
+              onWeight: (weight: number) => {
+                setWeight(weight);
+                updateSelected((item) => (item.kind === 'mosaic' || item.kind === 'highlight' ? item : { ...item, weight }));
+              },
+              onMosaicBlock: (block: number) => {
+                setMosaicBlock(block);
+                updateSelected((item) => (item.kind === 'mosaic' ? { ...item, block } : item));
+              },
+              onFontSize: (size: number) => {
+                setFontSize(size);
+                updateSelected((item) => (item.kind === 'text' ? { ...item, size } : item));
+              },
               onLineHeight: (ratio: number) => {
                 setLineHeight(ratio);
                 // 选中一段文字时直接改它，没选中就只改下一次要写的默认值。
-                const target = annotations.find((item) => item.id === selectedId);
-                if (target && target.kind === 'text') {
-                  commit(annotations.map((item) => (item.id === target.id ? { ...item, lineHeight: ratio } : item)));
-                }
+                updateSelected((item) => (item.kind === 'text' ? { ...item, lineHeight: ratio } : item));
               },
               onFilter: setFilter,
               onUndo: () => setIndex((prev) => Math.max(0, prev - 1)),

@@ -407,3 +407,127 @@ test('双击已有文字进去改内容：只换字，不新增第二条', async
   const narrow = await readInkWidth();
   expect(narrow).toBeLessThan(wide);
 });
+
+/**
+ * 英文文案比中文长，窄条按钮最容易撑破。这条用例把六个视图 + 编辑台的按钮全扫一遍，
+ * 只要有一个按钮的文字溢出（scrollWidth 超过 clientWidth）就报出来，并写清是哪个视图、哪个按钮。
+ */
+test('英文界面：没有按钮被英文文案撑破', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('stillframe.settings.v1', JSON.stringify({ lang: 'en' }));
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+  const overflow = async (view: string) =>
+    page.evaluate((v) => {
+      const rows: string[] = [];
+      let checked = 0;
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('button, a[role="button"]'))) {
+        // 只有看得见的元素才谈得上排版；被隐藏的面板整块跳过
+        if (!el.offsetParent && el.getBoundingClientRect().width === 0) continue;
+        const label = (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+        checked++;
+        if (el.scrollWidth > el.clientWidth + 1) rows.push(`${v}: 横向溢出 ${el.scrollWidth}>${el.clientWidth} 「${label}」`);
+        if (el.scrollHeight > el.clientHeight + 1) rows.push(`${v}: 纵向溢出 ${el.scrollHeight}>${el.clientHeight} 「${label}」`);
+      }
+      return { rows, checked };
+    }, view);
+
+  const bad: string[] = [];
+  let checked = 0;
+  for (const view of ['Snap', 'Scroll', 'Record', 'OCR', 'Translate', 'Library', 'Settings']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    await page.waitForTimeout(500);
+    const scan = await overflow(view);
+    bad.push(...scan.rows);
+    checked += scan.checked;
+  }
+
+  // 编辑台工具条是最挤的一排：英文标签比中文长，按 QQ 的排布也要放得下
+  await page.getByRole('button', { name: 'Snap', exact: true }).click();
+  await page.getByTestId('open-image-input').setInputFiles(SAMPLE);
+  await expect(page.locator('button[title*="Save"]').first()).toBeVisible({ timeout: 40_000 });
+  await page.waitForTimeout(500);
+  const editorScan = await overflow('Editor');
+  bad.push(...editorScan.rows);
+  checked += editorScan.checked;
+
+  // 扫到的按钮太少说明扫描本身写坏了（比如整页没渲染），先把这个守住
+  expect(checked, '扫到的可见按钮数').toBeGreaterThan(60);
+  expect(bad).toEqual([]);
+});
+
+/**
+ * 双击非文字的标注（矩形/箭头/马赛克/序号/高亮）此前没有任何入口：画完就改不了，
+ * 只能删掉重画。现在双击先选中它，工具条的颜色/线宽/Delete 才作用在这一条上。
+ * 这条用例用像素颜色和"删完就空"两件事把它钉住。
+ */
+test('双击已有矩形：选中后可改色，Delete 只删这一条', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await openSample(page, '截图', '捕捉台 · 截图');
+  await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 40_000 });
+
+  const canvas = page.getByTestId('annotation-canvas');
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+
+  /** 画布上非透明像素的平均色，用来判断这条线到底是不是换了色。 */
+  const readAvg = () =>
+    canvas.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const ctx = c.getContext('2d');
+      if (!ctx) return { r: 0, g: 0, b: 0, n: 0 };
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 40) {
+          r += data[i];
+          g += data[i + 1];
+          b += data[i + 2];
+          n += 1;
+        }
+      }
+      return n ? { r: r / n, g: g / n, b: b / n, n } : { r: 0, g: 0, b: 0, n: 0 };
+    });
+
+  /** 偏黄的像素数：改色看的是这条线本身，别看全图均值（抗锯齿和选中框都会稀释）。 */
+  const countYellow = () =>
+    canvas.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const ctx = c.getContext('2d');
+      if (!ctx) return 0;
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] > 150 && data[i + 1] > 150 && data[i + 2] < 90 && data[i + 3] > 60) n += 1;
+      }
+      return n;
+    });
+
+  // 画一个矩形（默认红色）
+  await page.locator('button[title="矩形工具"]').click();
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.25);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, { steps: 10 });
+  await page.mouse.up();
+  const before = await readAvg();
+  expect(before.n, '矩形应当真的落在画布上').toBeGreaterThan(0);
+  expect(await countYellow(), '默认色是红，不该有黄').toBe(0);
+
+  // 双击它的左上角边框：命中这一条并选中
+  await page.mouse.dblclick(box.x + box.width * 0.2, box.y + box.height * 0.25);
+  // 选中后点「黄」，这条矩形当场变色，而不是只改下一笔的默认色
+  await page.locator('button[title="黄"]').first().click();
+  // 重绘是下一帧的事，别在点击当口就取像素
+  await expect.poll(countYellow, { timeout: 5_000, message: '改黄之后画布上应当出现黄色像素' }).toBeGreaterThan(20);
+
+  // 选中态下按 Delete：只删这一条，画布应当干净
+  await page.keyboard.press('Delete');
+  await expect
+    .poll(async () => (await readAvg()).n, { timeout: 5_000, message: 'Delete 之后不该还有墨迹' })
+    .toBe(0);
+});
