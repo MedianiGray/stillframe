@@ -656,3 +656,28 @@ test('长图：导入多屏（网页端不装扩展也能拼）', async ({ page 
   await expect(page.getByText('已拼接 3 屏')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('900 × 1750')).toBeVisible({ timeout: 30_000 });
 });
+
+test('长图：导入多屏时，吸顶导航只留一条', async ({ page }) => {
+  // 每屏顶上都有 64px 吸顶导航。早前导入多屏完全不认它：第 2 张的头部全是导航，
+  // 跟上一张的正文对不上，直接报「拼不起来：第 2 张和上一张找不到重叠」。
+  const lines = Array.from({ length: 40 }, (_, i) => `<div>第 ${i + 1} 行：这段文字用来撑出一张长页。</div>`).join('');
+  const nav = '<div style="position:sticky;top:0;height:64px;background:#004080;color:#fff;font:20px/64px sans-serif">导航</div>';
+  await page.setViewportSize({ width: 900, height: 700 });
+  const shots: { name: string; mimeType: string; buffer: Buffer }[] = [];
+  for (const [i, y] of [0, 525, 1050].entries()) {
+    await page.setContent(`<body style="margin:0;font:16px/46px sans-serif">${nav}${lines}</body>`);
+    await page.evaluate((yy) => window.scrollTo(0, yy), y);
+    await page.waitForTimeout(120);
+    shots.push({ name: `screen-${i + 1}.png`, mimeType: 'image/png', buffer: await page.screenshot() });
+  }
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '长图', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '捕捉台 · 长图' })).toBeVisible();
+  await page.getByTestId('import-multi-input').setInputFiles(shots);
+
+  await expect(page.getByText(/已拼接 3 屏/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/已跳过顶部固定区 64px/)).toBeVisible({ timeout: 30_000 });
+  // 3×700 减去两段 111px 的重叠、再减去后两屏各 64px 导航 = 1750
+  await expect(page.getByText('900 × 1750')).toBeVisible({ timeout: 30_000 });
+});

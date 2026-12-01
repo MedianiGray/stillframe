@@ -217,7 +217,14 @@ export function CaptureWorkspace({
         toast(tt('scrollImportFail', { n: merged.failedAt }), 'warn');
         return;
       }
-      toast(tt('scrollImportDone', { n: ordered.length, px: merged.overlaps[merged.overlaps.length - 1] ?? 0 }), 'ok');
+      // 顶部吸顶导航只留一条：图变短了要说明白，不然用户以为少截了
+      const topNote = merged.tops.some((px) => px > 0)
+        ? ` · ${tt('scrollImportTop', { px: Math.max(...merged.tops) })}`
+        : '';
+      toast(
+        tt('scrollImportDone', { n: ordered.length, px: merged.overlaps[merged.overlaps.length - 1] ?? 0 }) + topNote,
+        'ok',
+      );
       setState({
         kind: 'edit',
         image: merged.canvas,

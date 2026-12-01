@@ -125,7 +125,11 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
       setFrames(list.length);
       const lastOverlapPx = merged.overlaps[merged.overlaps.length - 1] ?? 0;
       setLastOverlap(lastOverlapPx);
-      toast(tt('scrollImportDone', { n: list.length, px: lastOverlapPx }), 'ok');
+      // 顶上的吸顶导航只留一条，说一声：用户看到图变短会怀疑少截了
+      const topNote = merged.tops.some((px) => px > 0)
+        ? ` · ${tt('scrollImportTop', { px: Math.max(...merged.tops) })}`
+        : '';
+      toast(tt('scrollImportDone', { n: list.length, px: lastOverlapPx }) + topNote, 'ok');
     } catch (error) {
       toast(errText(error, tt('scrollImportFail', { n: 1 })), 'warn');
     } finally {
