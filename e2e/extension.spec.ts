@@ -172,6 +172,32 @@ test.describe('浏览器扩展整页长截', () => {
     expect(amberRows).toBeLessThanOrEqual(10);
   });
 
+  test('慢网：图片要 1.8 秒才落地，也要等到再抓', async () => {
+    // 原先单屏只等 1.2 秒，慢站点的图还没下载完就拍了，那一段是空白
+    const blocks = Array.from({ length: 30 }, (_, i) =>
+      `<section style="padding:0"><p style="margin:0;padding:8px 10px;font:14px/20px sans-serif">第 ${i + 1} 块</p>` +
+      `<img loading="lazy" data-src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='120'%3E%3Crect width='900' height='120' fill='%23e02020'/%3E%3C/svg%3E" style="display:block;width:900px;height:120px">` +
+      `</section>`,
+    ).join('');
+    const script = `<script>
+      const io = new IntersectionObserver((rows) => {
+        for (const row of rows) {
+          if (!row.isIntersecting) continue;
+          const img = row.target;
+          if (img.dataset.src && !img.src) setTimeout(() => { img.src = img.dataset.src; }, 1800);
+        }
+      }, { rootMargin: '0px' });
+      document.querySelectorAll('img[data-src]').forEach((img) => io.observe(img));
+    </script>`;
+    const { hint, h, redRows, docH } = await runCapture(
+      `<!doctype html><meta charset="utf-8"><body style="margin:0">${blocks}${script}</body>`,
+    );
+
+    expect(hint).not.toContain('失败');
+    expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
+    expect(redRows).toBeGreaterThan(3000);
+  });
+
   test('固定底栏（cookie 横幅一类的）只在结果里留一条', async () => {
     const paragraphs = Array.from(
       { length: 60 },
@@ -202,6 +228,22 @@ test.describe('浏览器扩展整页长截', () => {
     );
 
     expect(hint).not.toContain('没找到重叠');
+    expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
+  });
+
+  test('超长页（30+ 屏）：不再截断在 24 屏', async () => {
+    // 24 屏的上限会把长文/长日志的尾巴直接丢掉：实测 16640px 的页面只拼出 12775px，
+    // 提示里也没说少了一截。现在上限放到 40 屏，超了就在结果里写明「只拼到第 N 屏」。
+    const paragraphs = Array.from(
+      { length: 320 },
+      (_, i) => `<p style="margin:0;padding:14px 0;font:16px/1.5 sans-serif">第 ${i + 1} 段：超长页面的正文。</p>`,
+    ).join('');
+    const { hint, h, docH } = await runCapture(
+      `<!doctype html><meta charset="utf-8"><title>超长页</title><body style="margin:0">${paragraphs}</body>`,
+    );
+
+    expect(docH).toBeGreaterThan(15000); // 确认真的超过 24 屏
+    expect(hint).not.toContain('只拼到第');
     expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
   });
 

@@ -210,7 +210,8 @@ async function longCapture() {
     if (!metrics || !metrics.viewH) throw new Error('页面没有返回尺寸，可能不允许注入脚本');
 
     originY = metrics.scrollY || 0;
-    const plan = LongShot.planScroll(metrics.docH, metrics.viewH, { maxShots: 24 });
+    // 40 屏：一屏约 0.55 秒，跑满约 22 秒，仍在人的耐心内；再长就按时间预算收尾
+    const plan = LongShot.planScroll(metrics.docH, metrics.viewH, { maxShots: 40 });
     const total = plan.positions.length;
     if (total < 2) {
       // 一屏就装下了，直接按普通截图走
@@ -222,19 +223,29 @@ async function longCapture() {
 
     const shots = [];
     let waited = 0;
+    // 时间预算：慢网/大页面下等待可以拖很久，整轮超过 35 秒就收尾，并把「没截全」说出来
+    const startedAt = Date.now();
+    const CAPTURE_BUDGET_MS = 35000;
+    let stoppedEarly = false;
     for (let i = 0; i < total; i += 1) {
+      if (Date.now() - startedAt > CAPTURE_BUDGET_MS) {
+        stoppedEarly = true;
+        break;
+      }
       const y = plan.positions[i];
       const moved = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrollToPosition, args: [y] });
       const actualY = Math.max(0, Number(moved?.[0]?.result?.y ?? y));
       // 等页面把这一屏真正画出来：两帧 + 一点余量，滚动惯性也算在里面
       await new Promise((resolve) => setTimeout(resolve, 260));
       // 懒加载图片滚进视野才开始下载，抓早了那一段就是空白：等它落地，但给整轮等待设个上限
-      for (let tries = 0; tries < 8 && waited < 6000; tries += 1) {
+      // 单屏最多再等 2.8 秒、整轮最多 20 秒：慢网站一张图要一两秒才落地是常态，
+      // 等太短就会拍到空白段（实测延迟 1.8 秒的图，1.2 秒上限直接漏图）。
+      for (let tries = 0; tries < 14 && waited < 20000; tries += 1) {
         const out = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pendingImages });
         const pending = out?.[0]?.result ?? 0;
         if (!pending) break;
-        waited += 150;
-        await new Promise((resolve) => setTimeout(resolve, 150));
+        waited += 200;
+        await new Promise((resolve) => setTimeout(resolve, 200));
       }
       const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId ?? null, { format: 'png' });
       const blob = await (await fetch(dataUrl)).blob();
@@ -321,8 +332,13 @@ async function longCapture() {
           : '') +
       (fixedBottom > 0 ? ` · 已跳过固定底栏 ${fixedBottom}px` : '');
     const guessNote = guessed ? ` · ${guessed} 处按滚动量推算（那段有动画或懒加载）` : '';
+    // 少拼了就要明说：用户拿到一张比页面短的图，却不知道尾巴去哪了，比报错还难受
+    const cutNote =
+      plan.truncated || stoppedEarly
+        ? ` · 页面太长，只拼到第 ${shots.length} 屏（正文尾部没进来）`
+        : '';
     hint(
-      `整页长截完成：${out.width}×${out.height}${fixedNote}${guessNote}`,
+      `整页长截完成：${out.width}×${out.height}${fixedNote}${guessNote}${cutNote}`,
       guessed ? 'warn' : '',
     );
   } catch (err) {
