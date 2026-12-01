@@ -563,3 +563,26 @@ test('图库：类型筛选与搜索能筛空，卡片上能直接删掉一张',
   await page.getByRole('button', { name: '删除这张' }).first().click({ force: true });
   await expect(page.getByText('还没有存下来的画面')).toBeVisible();
 });
+
+/** 取字结果的三条出口之一：存进图库要带着原文，导出 Markdown 要真的下下来。 */
+test('取字结果：存档带原文，导出 Markdown 能落文件', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await openSample(page, '取字', '捕捉台 · 取字');
+  await expect(page.locator('textarea').first()).toHaveValue(/校园网络维护记录|实训室/, { timeout: 120_000 });
+
+  // 存图库：图库条目要带 text 字段，否则取过的字等于白取
+  await page.getByRole('button', { name: '存图库', exact: true }).click();
+  await expect(page.getByText('已连同识别文本存入图库').first()).toBeVisible({ timeout: 10_000 });
+
+  // 导出 Markdown：走下载，文件名是 .md，内容里应当有正文
+  const downloading = page.waitForEvent('download', { timeout: 20_000 });
+  await page.getByRole('button', { name: '导出 Markdown', exact: true }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/\.md$/);
+
+  // 回图库看这条：右侧预览要能展示"附带的文字"
+  await page.getByRole('button', { name: '图库', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '图库', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: '查看这一张' }).first().click();
+  await expect(page.getByText('附带的文字')).toBeVisible({ timeout: 10_000 });
+});

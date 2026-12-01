@@ -7,6 +7,13 @@ import type { ShotMeta, ShotRecord } from '../lib/types';
 import { useToast } from './Toasts';
 import { useLang, useT } from '../lib/i18n';
 
+/** 图库里显示的"月/日 时:分"：两种语言都走纯数字，不靠 toLocaleString 再切字符串。 */
+function stampOf(createdAt: number): string {
+  const d = new Date(createdAt);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 interface LibraryViewProps {
   refreshKey: number;
   onOpenCapture: () => void;
@@ -57,8 +64,8 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
   const shown = items.filter((item) => {
     if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
     if (!needle) return true;
-    const stamp = new Date(item.createdAt).toLocaleString(lang === 'en' ? 'en-GB' : 'zh-CN', { hour12: false });
-    return (item.text ?? '').toLowerCase().includes(needle) || stamp.toLowerCase().includes(needle);
+    const stamp = stampOf(item.createdAt);
+    return (item.text ?? '').toLowerCase().includes(needle) || stamp.includes(needle) || String(item.createdAt).includes(needle);
   });
 
   return (
@@ -192,13 +199,7 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
                 <Trash2 size={12} />
               </span>
               <div className="flex items-center justify-between border-t border-ink-600/60 px-2 py-1.5">
-                <span className="font-mono text-[10px] text-muted">
-                  {new Date(item.createdAt)
-                    .toLocaleString(lang === 'en' ? 'en-GB' : 'zh-CN', { hour12: false })
-                    // 只留"月/日 时:分"，后面的秒和年份对找图没意义；别把秒前的冒号也切进去
-                    .replace(/:\d{2}$/, '')
-                    .slice(5)}
-                </span>
+                <span className="font-mono text-[10px] text-muted">{stampOf(item.createdAt)}</span>
                 <span className="font-mono text-[10px] text-muted">{(item.bytes / 1024).toFixed(0)}K</span>
               </div>
             </div>
