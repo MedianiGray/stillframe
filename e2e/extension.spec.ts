@@ -71,13 +71,23 @@ async function runCapture(html: string, options: { deviceScaleFactor?: number } 
 
     const result = await popup!.evaluate(() => {
       const canvas = document.getElementById('canvas') as HTMLCanvasElement;
-      const strip = canvas.getContext('2d')!.getImageData(0, 0, 1, Math.min(canvas.height, 400));
+      // 最左一列（x=2，避开边框）：按颜色数行数，用来确认某种底色只出现一次
+      const column = canvas.getContext('2d')!.getImageData(2, 0, 1, canvas.height).data;
+      let blueRows = 0;
+      let redRows = 0;
+      for (let y = 0; y < canvas.height; y += 1) {
+        const r = column[y * 4];
+        const g = column[y * 4 + 1];
+        const b = column[y * 4 + 2];
+        if (r < 16 && g > 48 && g < 80 && b > 112 && b < 144) blueRows += 1;
+        if (r > 180 && g < 60 && b < 60) redRows += 1;
+      }
       return {
         hint: document.getElementById('hint')!.textContent ?? '',
         w: canvas.width,
         h: canvas.height,
-        // 最左一列像素：用来数吸顶底色出现了多少行
-        rows: Array.from(strip.data),
+        blueRows,
+        redRows,
       };
     });
 
@@ -116,23 +126,16 @@ test.describe('浏览器扩展整页长截', () => {
       (_, i) => `<p style="margin:0;padding:14px 0;font:16px/1.5 sans-serif">第 ${i + 1} 段：带吸顶导航的正文。</p>`,
     ).join('');
     const header = `<header style="position:fixed;inset:0 0 auto;height:64px;background:rgb(0,64,128);color:#fff;font:14px/64px sans-serif;padding-left:12px">导航条 · 一直吸在顶上</header>`;
-    const { hint, h, rows, docH } = await runCapture(
+    const { hint, h, blueRows, docH } = await runCapture(
       `<!doctype html><meta charset="utf-8"><title>吸顶</title><body style="margin:0;padding-top:64px">${header}${paragraphs}</body>`,
     );
 
     expect(hint).toContain('已跳过吸顶头部');
     expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
 
-    // 结果最左一列里，导航底色出现多少行 —— 应该只有 64 行，而不是 64×屏数
-    let headerRows = 0;
-    for (let y = 0; y < rows.length / 4; y += 1) {
-      const r = rows[y * 4];
-      const g = rows[y * 4 + 1];
-      const b = rows[y * 4 + 2];
-      if (r < 16 && g > 48 && g < 80 && b > 112 && b < 144) headerRows += 1;
-    }
-    expect(headerRows).toBeGreaterThan(50);
-    expect(headerRows).toBeLessThanOrEqual(70);
+    // 结果最左一列里，导航底色出现多少行 —— 应该只有 64 行，而不是 64×5
+    expect(blueRows).toBeGreaterThan(50);
+    expect(blueRows).toBeLessThanOrEqual(70);
   });
 
   test('高分屏（deviceScaleFactor 2）下高度仍然对得上', async () => {
@@ -148,5 +151,33 @@ test.describe('浏览器扩展整页长截', () => {
 
     expect(hint).not.toContain('没找到重叠');
     expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
+  });
+
+  test('懒加载图片：等它落地再抓，接出来不缺图', async () => {
+    // 每块一块红色 SVG，滚进视野后延迟 350ms 才赋 src —— 不等就是一片白
+    const blocks = Array.from({ length: 30 }, (_, i) =>
+      `<section style="padding:0"><p style="margin:0;padding:8px 10px;font:14px/20px sans-serif">第 ${i + 1} 块</p>` +
+      `<img loading="lazy" data-src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='120'%3E%3Crect width='900' height='120' fill='%23e02020'/%3E%3C/svg%3E" style="display:block;width:900px;height:120px">` +
+      `</section>`,
+    ).join('');
+    const script = `<script>
+      const io = new IntersectionObserver((rows) => {
+        for (const row of rows) {
+          if (!row.isIntersecting) continue;
+          const img = row.target;
+          if (img.dataset.src && !img.src) setTimeout(() => { img.src = img.dataset.src; }, 350);
+        }
+      }, { rootMargin: '0px' });
+      document.querySelectorAll('img[data-src]').forEach((img) => io.observe(img));
+    </script>`;
+    const { hint, h, redRows, docH } = await runCapture(
+      `<!doctype html><meta charset="utf-8"><body style="margin:0">${blocks}${script}</body>`,
+    );
+
+    expect(hint).not.toContain('失败');
+    expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
+
+    // 每一块红图 120px 高、共 30 块 → 红行应接近 3600；缺图的屏会留下大片白，数字明显偏低
+    expect(redRows).toBeGreaterThan(3000);
   });
 });

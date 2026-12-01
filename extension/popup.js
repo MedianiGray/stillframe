@@ -159,6 +159,20 @@ function scrollToPosition(y) {
   return { y: window.scrollY };
 }
 
+/**
+ * 这一刻视口里还有几张图没落地。只看视口内的：屏幕外的懒加载图本来就没加载，
+ * 把它们算进去会让每一屏都白白等满上限。
+ */
+function pendingImages() {
+  let pending = 0;
+  for (const img of Array.from(document.images)) {
+    const box = img.getBoundingClientRect();
+    if (box.bottom <= 0 || box.top >= window.innerHeight) continue;
+    if (!img.complete || img.naturalWidth === 0) pending += 1;
+  }
+  return pending;
+}
+
 /** 读页面量：文档高度、可视高度、当前滚动位置、横向是否要处理。 */
 function readPageMetrics() {
   const doc = document.scrollingElement || document.documentElement;
@@ -207,11 +221,21 @@ async function longCapture() {
     if (plan.truncated) hint(`页面太长，只拼前 ${total} 屏`, 'warn');
 
     const shots = [];
+    let waited = 0;
     for (let i = 0; i < total; i += 1) {
       const y = plan.positions[i];
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrollToPosition, args: [y] });
+      const moved = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrollToPosition, args: [y] });
+      const actualY = Math.max(0, Number(moved?.[0]?.result?.y ?? y));
       // 等页面把这一屏真正画出来：两帧 + 一点余量，滚动惯性也算在里面
       await new Promise((resolve) => setTimeout(resolve, 260));
+      // 懒加载图片滚进视野才开始下载，抓早了那一段就是空白：等它落地，但给整轮等待设个上限
+      for (let tries = 0; tries < 8 && waited < 6000; tries += 1) {
+        const out = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pendingImages });
+        const pending = out?.[0]?.result ?? 0;
+        if (!pending) break;
+        waited += 150;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
       const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId ?? null, { format: 'png' });
       const blob = await (await fetch(dataUrl)).blob();
       const bmp = await createImageBitmap(blob);
@@ -223,7 +247,7 @@ async function longCapture() {
       probe.height = bmp.height;
       probe.getContext('2d').drawImage(bmp, 0, 0);
       const pixels = probe.getContext('2d').getImageData(0, 0, bmp.width, bmp.height);
-      shots.push({ width: bmp.width, height: bmp.height, sig: LongShot.rowSignature(pixels), blob });
+      shots.push({ width: bmp.width, height: bmp.height, y: actualY, sig: LongShot.rowSignature(pixels), blob });
       bmp.close?.();
       hint(`正在拼接 · 第 ${i + 1}/${total} 屏`);
     }
@@ -237,8 +261,11 @@ async function longCapture() {
 
     // 逐对算重叠：滚动步长已知，期望值就是「可见高度 - 这一屏往下滚了多少」
     const overlaps = [];
+    let guessed = 0;
     for (let i = 1; i < shots.length; i += 1) {
-      const delta = Math.max(0, Math.round((plan.positions[i] - plan.positions[i - 1]) * scale));
+      // 用每屏自己的真实滚动位置算差值：页面内容在滚动中变化（懒加载、动画）时，
+      // 计划位置会和实际位置对不上，拿计划值当期望就会全体判错。
+      const delta = Math.max(0, Math.round((shots[i].y - shots[i - 1].y) * scale));
       const expect = Math.max(1, usable - delta);
       const found = LongShot.findOverlapSignatures(shots[i - 1].sig, shots[i].sig, {
         top: fixedTop,
@@ -246,7 +273,13 @@ async function longCapture() {
         radius: Math.max(16, Math.round(viewPx * 0.05)),
         threshold: 20,
       });
-      overlaps.push(found.accepted ? found.overlap : 0);
+      if (found.accepted) overlaps.push(found.overlap);
+      else {
+        // 对不上不必然是"没重叠"：可能是这一屏里有动画/懒加载。按真实滚动量补上，
+        // 比按 0 硬接（每屏一段重复）更接近真相。
+        overlaps.push(Math.max(0, Math.min(expect, usable)));
+        guessed += 1;
+      }
     }
 
     const stitch = LongShot.stitchPlan(shots.map((s) => s.height), overlaps, { top: fixedTop });
@@ -271,11 +304,11 @@ async function longCapture() {
     draw();
     updateSelBox();
     setReady(true);
-    const missed = overlaps.filter((o) => o === 0).length;
     const fixedNote = fixedTop > 0 ? ` · 已跳过吸顶头部 ${fixedTop}px` : '';
+    const guessNote = guessed ? ` · ${guessed} 处按滚动量推算（那段有动画或懒加载）` : '';
     hint(
-      `整页长截完成：${out.width}×${out.height}${fixedNote}${missed ? ` · ${missed} 处没找到重叠，已按无缝拼接` : ''}`,
-      missed ? 'warn' : '',
+      `整页长截完成：${out.width}×${out.height}${fixedNote}${guessNote}`,
+      guessed ? 'warn' : '',
     );
   } catch (err) {
     hint(`整页长截失败：${explainCaptureError(err)}`, 'error');
