@@ -111,6 +111,63 @@
     return band;
   }
 
+  /** 量两帧顶部"逐行一模一样"的前缀长度：固定 chrome（导航、中途弹出的横幅）都落在这里。 */
+  function prefixMatch(a, b, options) {
+    const opts = options || {};
+    const rows = Math.min(a.rows, b.rows);
+    const cap = Math.max(0, Math.min(rows - 1, Math.round((opts.maxRatio ?? 0.35) * rows)));
+    const tol = opts.tolerance ?? 8;
+    let band = 0;
+    let ended = false;
+    for (let r = 0; r < cap; r += 1) {
+      for (let c = 0; c < COLS; c += 1) {
+        if (Math.abs(a.values[r * COLS + c] - b.values[r * COLS + c]) > tol) { ended = true; break; }
+      }
+      if (ended) break;
+      band = r + 1;
+    }
+    if (!band) return 0;
+    // 页面顶部的留白每屏都相同，会被当成"固定区"多算一截（实测多 12px）。
+    // 与吸顶那套一样退回贴着页面底色的尾部空白行：底色取全帧平坦行里出现最多的一档。
+    const hist = new Map();
+    for (let r = band; r < rows; r += 1) {
+      if (a.spread[r] >= 1.5) continue;
+      const bucket = Math.round(rowMean(a, r) / 10);
+      hist.set(bucket, (hist.get(bucket) ?? 0) + 1);
+    }
+    let bestBucket = null;
+    let bestCount = 0;
+    for (const [bucket, count] of hist) {
+      if (count > bestCount) { bestBucket = bucket; bestCount = count; }
+    }
+    const bg = bestBucket === null ? -1 : bestBucket * 10;
+    while (band > 0 && bg >= 0) {
+      const r = band - 1;
+      if (a.spread[r] < 1.5 && Math.abs(rowMean(a, r) - bg) < 14) band -= 1;
+      else break;
+    }
+    return band;
+  }
+
+  /**
+   * 逐帧认吸顶高度：页面中途弹出常驻横幅（cookie 条、活动浮层）时，前几屏的固定区是 64px、
+   * 后几屏变成 112px——全局只用一个高度，后几屏就会被盖住正文，重叠也全判错。
+   * 这里取「与前一帧、与后一帧前缀的较大者」：单次台阶变化时，变化前后各帧都拿到自己的值。
+   */
+  function detectFixedTopPerFrame(signatures, options) {
+    const opts = options || {};
+    if (!signatures.length) return [];
+    if (signatures.length === 1) return [detectFixedTop(signatures, opts)];
+    const out = [];
+    for (let i = 0; i < signatures.length; i += 1) {
+      let band = 0;
+      if (i > 0) band = Math.max(band, prefixMatch(signatures[i - 1], signatures[i], opts));
+      if (i < signatures.length - 1) band = Math.max(band, prefixMatch(signatures[i], signatures[i + 1], opts));
+      out.push(band);
+    }
+    return out;
+  }
+
   /**
    * 量固定底栏：cookie 横幅、客服按钮、悬浮播放条这类贴在视口底部的东西，每屏都在，
    * 纯拼接会在每屏交界处各留一条。识别方式与吸顶对称——所有帧从底部往上同一行长得
@@ -240,7 +297,8 @@
     const frames = [];
     let destY = 0;
     for (let i = 0; i < heights.length; i += 1) {
-      const top = i === 0 ? 0 : Math.max(0, Math.min(Math.round(opts.top ?? 0), heights[i] - 1));
+      const rawTop = Array.isArray(opts.top) ? (opts.top[i] ?? 0) : (opts.top ?? 0);
+      const top = i === 0 ? 0 : Math.max(0, Math.min(Math.round(rawTop), heights[i] - 1));
       // 只留一条：底栏在末帧照画（结果里贴着页尾出现一次），前面的帧都从底部切掉
       const bottom = i === heights.length - 1 ? 0 : Math.max(0, Math.min(heights[i] - top - 1, Math.round(opts.bottom ?? 0)));
       const usable = heights[i] - top - bottom;
@@ -258,6 +316,7 @@
     findOverlap,
     findOverlapSignatures,
     detectFixedTop,
+    detectFixedTopPerFrame,
     detectFixedBottom,
     planScroll,
     stitchPlan,

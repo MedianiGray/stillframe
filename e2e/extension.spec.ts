@@ -75,12 +75,14 @@ async function runCapture(html: string, options: { deviceScaleFactor?: number } 
       const column = canvas.getContext('2d')!.getImageData(2, 0, 1, canvas.height).data;
       let blueRows = 0;
       let redRows = 0;
+      let amberRows = 0;
       for (let y = 0; y < canvas.height; y += 1) {
         const r = column[y * 4];
         const g = column[y * 4 + 1];
         const b = column[y * 4 + 2];
         if (r < 16 && g > 48 && g < 80 && b > 112 && b < 144) blueRows += 1;
         if (r > 180 && g < 60 && b < 60) redRows += 1;
+        if (r > 235 && g > 165 && g < 195 && b < 30) amberRows += 1;
       }
       return {
         hint: document.getElementById('hint')!.textContent ?? '',
@@ -88,6 +90,7 @@ async function runCapture(html: string, options: { deviceScaleFactor?: number } 
         h: canvas.height,
         blueRows,
         redRows,
+        amberRows,
       };
     });
 
@@ -136,6 +139,37 @@ test.describe('浏览器扩展整页长截', () => {
     // 结果最左一列里，导航底色出现多少行 —— 应该只有 64 行，而不是 64×5
     expect(blueRows).toBeGreaterThan(50);
     expect(blueRows).toBeLessThanOrEqual(70);
+  });
+
+  test('页面中途弹出常驻横幅：吸顶区按帧变化，结果仍然对得上', async () => {
+    // 滚动到一半才出现的 cookie 条会压在原头部下面：前半段的固定区是 64px、后半段 112px。
+    // 全局只认一个高度时，后半段的重叠会全判错——实测 3184px 的页面只拼出 1468px。
+    const paragraphs = Array.from(
+      { length: 60 },
+      (_, i) => `<p style="margin:0;padding:14px 0;font:16px/1.5 sans-serif">第 ${i + 1} 段：中途弹横幅的正文。</p>`,
+    ).join('');
+    const header = `<header style="position:fixed;inset:0 0 auto;height:64px;background:rgb(0,64,128);color:#fff;font:14px/64px sans-serif;padding-left:12px">导航条</header>`;
+    const script = `<script>
+      addEventListener('scroll', () => {
+        if (window.scrollY > 900 && !document.querySelector('#banner')) {
+          const b = document.createElement('div');
+          b.id = 'banner';
+          b.style.cssText = 'position:fixed;top:64px;left:0;right:0;height:48px;background:rgb(250,180,10);font:14px/48px sans-serif;padding-left:12px';
+          b.textContent = '本站使用 Cookie';
+          document.body.appendChild(b);
+        }
+      });
+    </script>`;
+    const { hint, h, blueRows, amberRows, docH } = await runCapture(
+      `<!doctype html><meta charset="utf-8"><title>中途横幅</title><body style="margin:0;padding-top:64px">${header}${paragraphs}${script}</body>`,
+    );
+
+    expect(hint).toContain('已按帧跳过');
+    expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
+    // 导航条只在顶上留一条；中途才出现的横幅是页面 chrome，不该混进结果
+    expect(blueRows).toBeGreaterThan(50);
+    expect(blueRows).toBeLessThanOrEqual(70);
+    expect(amberRows).toBeLessThanOrEqual(10);
   });
 
   test('固定底栏（cookie 横幅一类的）只在结果里留一条', async () => {

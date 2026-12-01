@@ -256,10 +256,11 @@ async function longCapture() {
     const viewPx = shots[0].height;
     // 抓到的像素尺寸可能不等于 CSS 尺寸（高分屏 / 系统缩放），把滚动量按实际比例折算
     const scale = viewPx / metrics.viewH;
-    const fixedTop = LongShot.detectFixedTop(shots.map((s) => s.sig), { maxRatio: 0.28 });
+    // 逐帧认吸顶：页面中途弹出常驻横幅时，后面的帧固定区会变高，全局一个值会让后半段判错
+    const tops = LongShot.detectFixedTopPerFrame(shots.map((s) => s.sig), { maxRatio: 0.35 });
+    const uniformTop = tops.every((value) => value === tops[0]);
     // 固定底栏（cookie 横幅 / 客服按钮）也每屏都在，同样只留一条：前面各帧从底部切掉
     const fixedBottom = LongShot.detectFixedBottom(shots.map((s) => s.sig), { maxRatio: 0.3 });
-    const usable = viewPx - fixedTop - fixedBottom;
 
     // 逐对算重叠：滚动步长已知，期望值就是「可见高度 - 这一屏往下滚了多少」
     const overlaps = [];
@@ -268,9 +269,10 @@ async function longCapture() {
       // 用每屏自己的真实滚动位置算差值：页面内容在滚动中变化（懒加载、动画）时，
       // 计划位置会和实际位置对不上，拿计划值当期望就会全体判错。
       const delta = Math.max(0, Math.round((shots[i].y - shots[i - 1].y) * scale));
+      const usable = viewPx - tops[i] - fixedBottom;
       const expect = Math.max(1, usable - delta);
       const found = LongShot.findOverlapSignatures(shots[i - 1].sig, shots[i].sig, {
-        top: fixedTop,
+        top: tops[i],
         bottom: fixedBottom,
         hint: expect,
         radius: Math.max(16, Math.round(viewPx * 0.05)),
@@ -286,7 +288,7 @@ async function longCapture() {
     }
 
     const stitch = LongShot.stitchPlan(shots.map((s) => s.height), overlaps, {
-      top: fixedTop,
+      top: tops,
       bottom: fixedBottom,
     });
     const out = document.createElement('canvas');
@@ -310,8 +312,13 @@ async function longCapture() {
     draw();
     updateSelBox();
     setReady(true);
+    const topSpan = Math.max(...tops, 0);
     const fixedNote =
-      (fixedTop > 0 ? ` · 已跳过吸顶头部 ${fixedTop}px` : '') +
+      (uniformTop && tops[0] > 0
+        ? ` · 已跳过吸顶头部 ${tops[0]}px`
+        : topSpan > 0
+          ? ` · 吸顶区逐屏变化 ${Math.min(...tops)}–${topSpan}px，已按帧跳过`
+          : '') +
       (fixedBottom > 0 ? ` · 已跳过固定底栏 ${fixedBottom}px` : '');
     const guessNote = guessed ? ` · ${guessed} 处按滚动量推算（那段有动画或懒加载）` : '';
     hint(

@@ -16,10 +16,11 @@ type LongShotApi = {
   rowSignature: (image: { width: number; height: number; data: Uint8ClampedArray }) => unknown;
   detectFixedTop: (signatures: unknown[], options?: { maxRatio?: number; tolerance?: number }) => number;
   detectFixedBottom: (signatures: unknown[], options?: { maxRatio?: number; tolerance?: number }) => number;
+  detectFixedTopPerFrame: (signatures: unknown[], options?: { maxRatio?: number; tolerance?: number }) => number[];
   stitchPlan: (
     heights: number[],
     overlaps: number[],
-    options?: { top?: number; bottom?: number },
+    options?: { top?: number | number[]; bottom?: number },
   ) => { frames: { srcY: number; srcH: number; destY: number }[]; height: number };
 };
 
@@ -60,6 +61,24 @@ function withHeader(frame: { width: number; height: number; data: Uint8ClampedAr
       data[i + 1] = 34;
       data[i + 2] = 56;
       data[i + 3] = 255;
+    }
+  }
+  return { width, height: frame.height, data };
+}
+
+/** 把一帧顶部若干行换成一块固定条带（模拟"页面中途弹出的横幅"）。 */
+function withBand(
+  frame: { width: number; height: number; data: Uint8ClampedArray },
+  from: number,
+  height: number,
+  color: [number, number, number],
+) {
+  const width = frame.width;
+  const data = new Uint8ClampedArray(frame.data);
+  for (let y = from; y < from + height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      data[i] = color[0]; data[i + 1] = color[1]; data[i + 2] = color[2]; data[i + 3] = 255;
     }
   }
   return { width, height: frame.height, data };
@@ -244,5 +263,35 @@ describe('整页长截的拼接计算', () => {
       [80, 100, 420],
     ]);
     expect(height).toBe(520);
+  });
+  it('中途弹出的横幅让吸顶区逐帧变高，逐帧版能各帧认各自的', () => {
+    const page = fakePage(700);
+    const frames = [0, 225, 450].map((y, i) => {
+      const base = withHeader(slice(page, y, 300), 44);
+      // 第 2、3 帧开始多一条 40px 的横幅，压在原头部下面
+      return i === 0 ? base : withBand(base, 44, 40, [250, 180, 10]);
+    });
+    const tops = api.detectFixedTopPerFrame(frames.map((frame) => api.rowSignature(frame)));
+    expect(tops[0]).toBe(44);
+    expect(tops[1]).toBe(84);
+    expect(tops[2]).toBe(84);
+  });
+
+  it('吸顶高度没有变化时，逐帧版与整段版结果一致', () => {
+    const page = fakePage(600);
+    const frames = [0, 225, 450].map((y) => withHeader(slice(page, y, 300), 44));
+    const sigs = frames.map((frame) => api.rowSignature(frame));
+    expect(api.detectFixedTopPerFrame(sigs)).toEqual([44, 44, 44]);
+    expect(api.detectFixedTop(sigs)).toBe(44);
+  });
+
+  it('拼接接受逐帧吸顶高度：每帧从自己的头部之后接', () => {
+    const { frames, height } = api.stitchPlan([300, 300, 300], [100, 100], { top: [0, 84, 84] });
+    expect(frames.map((f) => [f.srcY, f.srcH, f.destY])).toEqual([
+      [0, 300, 0],
+      [184, 116, 300],
+      [184, 116, 416],
+    ]);
+    expect(height).toBe(532);
   });
 });
