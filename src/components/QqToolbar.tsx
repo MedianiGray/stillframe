@@ -21,7 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import type { AnnotationKind } from '../lib/types';
-import { QQ_FILTERS, QQ_PALETTE, QQ_TEXT, QQ_TOOLS, QQ_WIDTHS, type QqFilterId } from '../lib/qqspec';
+import { QQ_FILTERS, QQ_PALETTE, QQ_TOOLS, QQ_WIDTHS, type QqFilterId } from '../lib/qqspec';
+import { useQqText } from '../lib/i18n';
 
 export interface QqToolbarState {
   tool: AnnotationKind;
@@ -83,13 +84,14 @@ interface Props {
 export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = false }: Props) {
   const [filterOpen, setFilterOpen] = useState(false);
   const active = state.tool;
+  const qq = useQqText();
 
   return (
     <div className="pointer-events-auto flex flex-col items-end gap-1.5">
       {filterOpen ? (
         <div className="rounded-[3px] bg-[#1F2226]/97 p-2 shadow-[0_10px_28px_rgba(0,0,0,0.5)] ring-1 ring-white/10">
           <div className="mb-1.5 flex items-center justify-between px-0.5">
-            <span className="text-[11px] text-[#98A2AC]">{QQ_TEXT.filter}</span>
+            <span className="text-[11px] text-[#98A2AC]">{qq.filter}</span>
             <button type="button" className="text-[11px] text-[#98A2AC] hover:text-white" onClick={() => setFilterOpen(false)}>
               <X size={12} />
             </button>
@@ -121,7 +123,7 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
       <div className={BAR}>
         {active === 'mosaic' ? (
           <>
-            <span className="px-1.5 text-[11px] text-[#98A2AC]">{QQ_TEXT.mosaicBlur}</span>
+            <span className="px-1.5 text-[11px] text-[#98A2AC]">{qq.mosaicBlur}</span>
             <input
               type="range"
               min={4}
@@ -206,13 +208,13 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
 
         <button
           type="button"
-          title={QQ_TEXT.filter}
+          title={qq.filter}
           className={`${BTN} ${filterOpen ? BTN_ON : ''}`}
           onClick={() => setFilterOpen((v) => !v)}
         >
           <Sparkles size={16} strokeWidth={1.7} />
         </button>
-        <button type="button" title={QQ_TEXT.undo} className={BTN} disabled={!state.canUndo} onClick={actions.onUndo}>
+        <button type="button" title={qq.undo} className={BTN} disabled={!state.canUndo} onClick={actions.onUndo}>
           <Undo2 size={16} strokeWidth={1.7} />
         </button>
         <button
@@ -227,21 +229,21 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
 
         <span className="mx-1 h-[16px] w-px bg-white/15" />
 
-        <button type="button" title={QQ_TEXT.saveTip} className={BTN} disabled={busy !== null} onClick={actions.onSave}>
+        <button type="button" title={qq.saveTip} className={BTN} disabled={busy !== null} onClick={actions.onSave}>
           <Save size={16} strokeWidth={1.7} />
         </button>
-        <button type="button" title={QQ_TEXT.longTool} className={BTN} onClick={actions.onLong}>
+        <button type="button" title={qq.longTool} className={BTN} onClick={actions.onLong}>
           <ScrollText size={16} strokeWidth={1.7} />
         </button>
-        <button type="button" title={QQ_TEXT.translate} className={BTN} onClick={actions.onTranslate}>
+        <button type="button" title={qq.translate} className={BTN} onClick={actions.onTranslate}>
           <Languages size={16} strokeWidth={1.7} />
         </button>
-        <button type="button" title={QQ_TEXT.ocr} className={BTN} onClick={actions.onOcr}>
+        <button type="button" title={qq.ocr} className={BTN} onClick={actions.onOcr}>
           <ScanText size={16} strokeWidth={1.7} />
         </button>
         <button
           type="button"
-          title={pinFull ? QQ_TEXT.nailLimit : QQ_TEXT.nail}
+          title={pinFull ? qq.nailLimit : qq.nail}
           className={BTN}
           disabled={pinFull}
           onClick={actions.onPin}
@@ -249,24 +251,24 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
           <Pin size={16} strokeWidth={1.7} />
         </button>
         {allowRecord ? (
-          <button type="button" title={QQ_TEXT.record} className={BTN} onClick={actions.onRecord}>
+          <button type="button" title={qq.record} className={BTN} onClick={actions.onRecord}>
             <Video size={16} strokeWidth={1.7} />
           </button>
         ) : null}
 
         <span className="mx-1 h-[16px] w-px bg-white/15" />
 
-        <button type="button" title={QQ_TEXT.exitTip} className={BTN} onClick={actions.onExit}>
+        <button type="button" title={qq.exitTip} className={BTN} onClick={actions.onExit}>
           <X size={16} strokeWidth={1.8} />
         </button>
         <button
           type="button"
-          title={QQ_TEXT.finishTip}
+          title={qq.finishTip}
           className="ml-0.5 flex h-[30px] items-center gap-1 rounded-[2px] bg-[#12B7F5] px-2.5 text-[12px] font-medium text-[#04212E] transition-colors hover:bg-[#3AC5FA]"
           onClick={actions.onFinish}
         >
           <Check size={14} strokeWidth={2.2} />
-          {QQ_TEXT.finish}
+          {qq.finish}
         </button>
       </div>
     </div>

@@ -10,6 +10,7 @@
  * 语言一变所有订阅组件一起重渲染，不用把 lang 一路当 props 传。
  */
 import { useEffect, useState } from 'react';
+import { QQ_TEXT, QQ_TEXT_EN, type QqTextKey } from './qqspec';
 
 export type Lang = 'zh' | 'en';
 
@@ -40,6 +41,21 @@ export function useLang(): Lang {
   const [lang, setLocal] = useState<Lang>(current);
   useEffect(() => subscribeLang(() => setLocal(getLang())), []);
   return lang;
+}
+
+
+/**
+ * QQ 文案的取值口：中文直接用 `QQ_TEXT` 原文（逐字不动，E2E 断言靠它），
+ * 英文走 `QQ_TEXT_EN` 的同键翻译。
+ */
+export function qqText(key: QqTextKey): string {
+  return getLang() === 'en' ? QQ_TEXT_EN[key] : QQ_TEXT[key];
+}
+
+/** 组件内用：直接拿到当前语言的那本字典（`qq.finish` 这种写法），语言切换会重渲染。 */
+export function useQqText(): Record<QqTextKey, string> {
+  const lang = useLang();
+  return lang === 'en' ? QQ_TEXT_EN : QQ_TEXT;
 }
 
 type ModeId = 'snap' | 'scroll' | 'record' | 'ocr' | 'translate';

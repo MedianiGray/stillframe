@@ -8,7 +8,8 @@ import { canvasToBlob, copyBlobToClipboard, makeThumbnail, timestampName } from 
 import { putShot } from '../lib/storage';
 import { describeSave, saveBlob } from '../lib/save';
 import { applyFilter } from '../lib/filters';
-import { QQ_TEXT, type QqFilterId } from '../lib/qqspec';
+import type { QqFilterId } from '../lib/qqspec';
+import { useQqText } from '../lib/i18n';
 import { useToast } from './Toasts';
 import { QqToolbar } from './QqToolbar';
 import type { Settings } from '../lib/settings';
@@ -43,6 +44,7 @@ const nextId = () => {
 
 export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr, onTranslate, onRecord, pinFull = false }: EditorProps) {
   const toast = useToast();
+  const qq = useQqText();
   const [tool, setTool] = useState<AnnotationKind>('rect');
   const [color, setColor] = useState('#FB3838');
   const [weight, setWeight] = useState(3);
@@ -367,7 +369,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     setBusy('正在复制');
     try {
       await copyOut();
-      toast(QQ_TEXT.copyDone, 'ok');
+      toast(qq.copyDone, 'ok');
       onClose();
     } catch (error) {
       toast(errText(error, '复制失败'), 'warn');
@@ -511,11 +513,11 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
         </div>
 
         <div className="pointer-events-none absolute left-4 top-3 flex items-center gap-2 font-mono text-[10px] tracking-wider text-muted">
-          <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70">{QQ_TEXT.windowCaptureTab}</span>
+          <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70">{qq.windowCaptureTab}</span>
           <span>
             {size.w} × {size.h}
           </span>
-          <span className="text-muted">{QQ_TEXT.operTip}</span>
+          <span className="text-muted">{qq.operTip}</span>
           <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70" title="拖动标注可挪位置；方向键 1px，Shift 加方向键 10px；Del 删除">
             拖动标注可微调 · 方向键 1px / Shift 10px · Del 删除
           </span>

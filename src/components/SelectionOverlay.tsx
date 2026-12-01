@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, X } from 'lucide-react';
 import type { Rect } from '../lib/types';
 import { isSelectionUsable, resolveSelection } from '../lib/selection';
-import { QQ_TEXT } from '../lib/qqspec';
+import { useQqText } from '../lib/i18n';
 
 interface SelectionOverlayProps {
   frame: HTMLCanvasElement;
@@ -24,6 +24,7 @@ const MAG_H = 152;
 const MAG_ZOOM = 8;
 
 export function SelectionOverlay({ frame, hint, onCancel, onConfirm }: SelectionOverlayProps) {
+  const qq = useQqText();
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const [mods, setMods] = useState({ alt: false, shift: false });
@@ -278,7 +279,7 @@ export function SelectionOverlay({ frame, hint, onCancel, onConfirm }: Selection
           <div className="absolute left-[9px] top-[115px] font-mono text-[11px] text-white/70">
             {probe ? `RGB(${probe.r},${probe.g},${probe.b})` : 'RGB(--,--,--)'}
           </div>
-          <div className="absolute left-[9px] top-[131px] text-[10px] text-white/45">{QQ_TEXT.altHint}</div>
+          <div className="absolute left-[9px] top-[131px] text-[10px] text-white/45">{qq.altHint}</div>
         </div>
       ) : null}
 
@@ -313,7 +314,7 @@ export function SelectionOverlay({ frame, hint, onCancel, onConfirm }: Selection
           className="flex items-center gap-1 rounded-[2px] px-2 py-1 text-[11.5px] text-white/80 hover:bg-white/10"
           onClick={onCancel}
         >
-          <X size={13} /> {QQ_TEXT.exitTip}
+          <X size={13} /> {qq.exitTip}
         </button>
         <button
           type="button"
@@ -321,7 +322,7 @@ export function SelectionOverlay({ frame, hint, onCancel, onConfirm }: Selection
           disabled={!rect || !isSelectionUsable(rect)}
           onClick={() => rect && commit(rect)}
         >
-          {QQ_TEXT.finish}
+          {qq.finish}
         </button>
       </div>
     </div>

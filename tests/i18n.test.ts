@@ -46,3 +46,33 @@ describe('i18n 词典', () => {
     expect(t(MODE_LABEL.translate)).toBe('译屏');
   });
 });
+
+describe('QQ 文案双语层', () => {
+  test('英文键与中文键一一对应，且都不为空', async () => {
+    const { QQ_TEXT, QQ_TEXT_EN } = await import('../src/lib/qqspec');
+    const zhKeys = Object.keys(QQ_TEXT).sort();
+    const enKeys = Object.keys(QQ_TEXT_EN).sort();
+    expect(enKeys).toEqual(zhKeys);
+    // 同形是合法的：RGB 这种两个语言都这么写，不算漏翻。
+    const SAME_BY_DESIGN = new Set(['colorInfo']);
+    for (const key of zhKeys) {
+      const en = QQ_TEXT_EN[key as keyof typeof QQ_TEXT_EN];
+      expect(en.trim(), `英文缺 ${key}`).not.toBe('');
+      if (!SAME_BY_DESIGN.has(key)) {
+        expect(en, `${key} 直接抄了中文`).not.toBe(QQ_TEXT[key as keyof typeof QQ_TEXT]);
+      }
+    }
+  });
+
+  test('qqText 跟着语言走：中文逐字不动，英文取翻译', async () => {
+    const { QQ_TEXT, QQ_TEXT_EN } = await import('../src/lib/qqspec');
+    const { qqText, setLang } = await import('../src/lib/i18n');
+    setLang('zh');
+    expect(qqText('finish')).toBe(QQ_TEXT.finish);
+    expect(qqText('finish')).toBe('完成');
+    setLang('en');
+    expect(qqText('finish')).toBe(QQ_TEXT_EN.finish);
+    expect(qqText('finish')).not.toBe('完成');
+    setLang('zh');
+  });
+});

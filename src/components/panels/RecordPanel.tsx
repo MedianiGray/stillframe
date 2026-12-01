@@ -25,7 +25,7 @@ import { RegionRecorder } from '../../lib/recorder';
 import { downloadBlob, timestampName } from '../../lib/image';
 import { putShot } from '../../lib/storage';
 import { writeToDirectory } from '../../lib/autosave';
-import { QQ_TEXT } from '../../lib/qqspec';
+import { useQqText } from '../../lib/i18n';
 import {
   hostKind,
   nativeClearAnnotation,
@@ -69,6 +69,7 @@ function formatClock(total: number): string {
 
 export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProps) {
   const toast = useToast();
+  const qq = useQqText();
   const recorderRef = useRef<RegionRecorder | null>(null);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef(0);
@@ -562,7 +563,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
         ) : null}
         {!recording && !url ? (
           <div className="pointer-events-none absolute left-4 top-3 flex items-center gap-2 font-mono text-[10px] tracking-wider text-muted">
-            <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70">{QQ_TEXT.record}</span>
+            <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70">{qq.record}</span>
             <span>
               {w} × {h}
             </span>
@@ -613,7 +614,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
             </button>
             <button
               type="button"
-              title={QQ_TEXT.clear}
+              title={qq.clear}
               className={BTN}
               disabled={!anns.length}
               onClick={() => {
@@ -629,7 +630,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
 
             <button
               type="button"
-              title={nativeCapable ? (soundOn ? '系统声已开（WASAPI 环回）' : '录系统声：扬声器里放什么就录什么') : soundOn ? QQ_TEXT.soundOff : QQ_TEXT.soundOn}
+              title={nativeCapable ? (soundOn ? '系统声已开（WASAPI 环回）' : '录系统声：扬声器里放什么就录什么') : soundOn ? qq.soundOff : qq.soundOn}
               disabled={nativeRecording}
               className={`${BTN} ${soundOn ? BTN_ON : ''} disabled:opacity-35`}
               onClick={() => {
@@ -650,7 +651,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
             </button>
             <button
               type="button"
-              title={voiceOn ? QQ_TEXT.voiceOff : QQ_TEXT.voiceOn}
+              title={voiceOn ? qq.voiceOff : qq.voiceOn}
               disabled={nativeRecording}
               className={`${BTN} ${voiceOn ? BTN_ON : ''} disabled:opacity-35`}
               onClick={async () => {
@@ -675,7 +676,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
 
             <span className="mx-1 h-[16px] w-px bg-white/15" />
 
-            <button type="button" title={QQ_TEXT.exitTip} className={BTN} onClick={onClose}>
+            <button type="button" title={qq.exitTip} className={BTN} onClick={onClose}>
               <X size={16} strokeWidth={1.8} />
             </button>
             {!recording ? (
@@ -686,7 +687,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
                 onClick={() => void begin()}
               >
                 <Play size={13} strokeWidth={2.2} />
-                {preparing ? '准备中…' : QQ_TEXT.recordStart}
+                {preparing ? '准备中…' : qq.recordStart}
               </button>
             ) : (
               <button
@@ -695,7 +696,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
                 onClick={() => void stop()}
               >
                 <Square size={12} strokeWidth={2.2} />
-                {QQ_TEXT.recordEnd}
+                {qq.recordEnd}
               </button>
             )}
           </div>
