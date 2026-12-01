@@ -58,6 +58,25 @@ export function useQqText(): Record<QqTextKey, string> {
   return lang === 'en' ? QQ_TEXT_EN : QQ_TEXT;
 }
 
+
+/**
+ * 带占位符的取值：字典里写 `{px}` / `{n}`，这里按变量替换。
+ * 中文与英文共用同一套占位符名，避免两套模板漂移。
+ */
+export function tp(key: MessageKey, vars?: Record<string, string | number>, lang: Lang = current): string {
+  let out = t(key, lang);
+  if (vars) {
+    for (const [name, value] of Object.entries(vars)) out = out.split(`{${name}}`).join(String(value));
+  }
+  return out;
+}
+
+/** 组件内用：语言切换即重渲染。 */
+export function useT(): (key: MessageKey, vars?: Record<string, string | number>) => string {
+  const lang = useLang();
+  return (key: MessageKey, vars?: Record<string, string | number>) => tp(key, vars, lang);
+}
+
 type ModeId = 'snap' | 'scroll' | 'record' | 'ocr' | 'translate';
 
 interface ModeText {
@@ -131,6 +150,28 @@ const ZH = {
   trStageOcr: '识别画面文字',
   trStageTrans: '翻译中',
   trPreviewAlt: '待翻译区域',
+  scrollStitched: '拼接成功，重叠 {px}px',
+  scrollNoOverlap: '没找到重叠区，按无重叠直接接上了，可用手动重叠再试',
+  scrollAppendFailed: '追加失败',
+  scrollNeedShell: '自动滚动需要向目标窗口发送滚轮事件，仅桌面壳支持；网页端请手动滚动后点追加',
+  scrollVerticalOnly: '自动滚动目前只做竖向，横向请手动滚动后点追加',
+  scrollFlat: '选区内是一块纯色，没有可拼接的内容：确认目标窗口落在选区里，或换一块区域再试',
+  scrollNoResponse: '目标窗口没有响应自动滚动，已切换为手动追加：滚动后点加号即可',
+  scrollAtEnd: '已滚到底，共 {n} 屏，自动滚动结束',
+  scrollLostOverlap: '滚过去没找到重叠区，已停下：请手动滚动一屏并填写重叠像素',
+  scrollAutoFailed: '自动滚动失败',
+  scrollAutoRetry: '自动滚动失败：{err}；已切换为手动追加，滚动后点加号即可',
+  scrollGhostNote: '（期间本窗口压住选区，已暂时隐身再恢复）',
+  scrollSaved: '长截图已保存',
+  scrollSaveFailed: '保存失败',
+  scrollCopyFailed: '复制失败',
+  scrollDirection: '选择滚动方向',
+  scrollAppendOne: '追加一屏',
+  scrollAutoScrolling: '正在自动滚动',
+  scrollAutoTitle: '自动滚动（桌面壳，网页端不可用）',
+  scrollManualOverlap: '手动重叠',
+  scrollAuto: '自动',
+  scrollReset: '重来',
 };
 
 const EN: typeof ZH = {
@@ -195,6 +236,28 @@ const EN: typeof ZH = {
   trStageOcr: 'Recognising text',
   trStageTrans: 'Translating',
   trPreviewAlt: 'Region to translate',
+  scrollStitched: 'Stitched · overlap {px}px',
+  scrollNoOverlap: 'No overlap found — stitched without overlap. Set the manual overlap and retry.',
+  scrollAppendFailed: 'Append failed',
+  scrollNeedShell: 'Auto-scroll sends wheel events to the target window, which only the desktop shell can do. On the web, scroll manually, then press append.',
+  scrollVerticalOnly: 'Auto-scroll is vertical only for now. For horizontal, scroll manually and press append.',
+  scrollFlat: 'The selection is a flat color with nothing to stitch. Make sure the target window sits inside the selection, or pick another area.',
+  scrollNoResponse: 'The target window did not respond to auto-scroll; switched to manual append — scroll, then press plus.',
+  scrollAtEnd: 'Reached the bottom · {n} screens · auto-scroll finished',
+  scrollLostOverlap: 'Lost the overlap after scrolling; stopped. Scroll one screen manually and enter the overlap in pixels.',
+  scrollAutoFailed: 'Auto-scroll failed',
+  scrollAutoRetry: 'Auto-scroll failed: {err}. Switched to manual append — scroll, then press plus.',
+  scrollGhostNote: ' (The window covered the selection, so it was hidden then restored.)',
+  scrollSaved: 'Long shot saved',
+  scrollSaveFailed: 'Save failed',
+  scrollCopyFailed: 'Copy failed',
+  scrollDirection: 'Scroll direction',
+  scrollAppendOne: 'Append a screen',
+  scrollAutoScrolling: 'Auto-scrolling',
+  scrollAutoTitle: 'Auto-scroll (desktop shell only)',
+  scrollManualOverlap: 'Manual overlap',
+  scrollAuto: 'Auto',
+  scrollReset: 'Reset',
 };
 
 export type MessageKey = keyof typeof ZH;

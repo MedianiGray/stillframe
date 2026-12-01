@@ -76,3 +76,20 @@ describe('QQ 文案双语层', () => {
     setLang('zh');
   });
 });
+
+describe('占位符双语一致', () => {
+  test('中文里出现的 {x} 占位符，英文必须是同一组', async () => {
+    const { DICTIONARIES } = await import('../src/lib/i18n');
+    const names = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    for (const key of Object.keys(DICTIONARIES.zh) as Array<keyof typeof DICTIONARIES.zh>) {
+      expect(names(DICTIONARIES.en[key]), `占位符不对齐：${key}`).toEqual(names(DICTIONARIES.zh[key]));
+    }
+  });
+
+  test('tp 替换占位符，缺变量时原样留着不吞', async () => {
+    const { tp } = await import('../src/lib/i18n');
+    expect(tp('scrollStitched', { px: 42 }, 'zh')).toBe('拼接成功，重叠 42px');
+    expect(tp('scrollAtEnd', { n: 7 }, 'en')).toContain('7 screens');
+    expect(tp('scrollStitched', undefined, 'zh')).toBe('拼接成功，重叠 {px}px');
+  });
+});
