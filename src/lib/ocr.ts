@@ -228,7 +228,12 @@ export interface OcrResult {
  */
 export async function toOcrBlob(image: HTMLCanvasElement, maxEdge = 2400): Promise<Blob> {
   const longest = Math.max(image.width, image.height);
-  const scale = longest > maxEdge ? maxEdge / longest : longest < 1200 ? 2 : 1;
+  // 屏幕截图里的字本来就小（正文常常 12–16px），tesseract 在 20–30px 的字高上
+  // 才稳：把小图放大到长边 3200 再识别，"Stillframe" 不再被读成 "Shuframe"，
+  // 词与词之间的空格也能切对。超过 maxEdge 的依旧缩到 2400，别把 4K 图撑爆。
+  const upscaleCap = 3200;
+  const scale =
+    longest > maxEdge ? maxEdge / longest : Math.max(1, Math.min(2, upscaleCap / longest));
 
   const exportFrom = (canvas: HTMLCanvasElement) =>
     new Promise<Blob>((resolve, reject) => {
