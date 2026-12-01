@@ -1,9 +1,12 @@
 name: Pages
 
 # 把网页端直接发到 GitHub Pages：https://<user>.github.io/stillframe/
+# 只从 master 发布：仓库的 github-pages 环境按默认分支做了部署保护，
+# 从 main 推会报 "Branch main is not allowed to deploy to github-pages"。
+# master 就是本仓库的默认分支，发布与默认分支对齐，main 只作历史镜像保留。
 on:
   push:
-    branches: [master, main, site-deploy]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
