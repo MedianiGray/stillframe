@@ -138,7 +138,7 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
           </>
         ) : active === 'text' ? (
           <>
-            <span className="px-1.5 text-[11px] text-[#98A2AC]">字号</span>
+            <span className="px-1.5 text-[11px] text-[#98A2AC]">{tt('qqFontSize')}</span>
             {[14, 18, 22, 28, 36].map((size) => (
               <button
                 key={size}
@@ -153,7 +153,7 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
             ))}
           </>
         ) : active === 'step' ? (
-          <span className="px-2 text-[11px] text-[#98A2AC]">点击画面依次编号</span>
+          <span className="px-2 text-[11px] text-[#98A2AC]">{tt('qqStepHint')}</span>
         ) : (
           <>
             {QQ_PALETTE.map((item) => (

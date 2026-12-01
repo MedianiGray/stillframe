@@ -383,7 +383,7 @@ export function CaptureWorkspace({
     return (
       <div className="stage-grid flex min-h-0 flex-1 items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <span className="font-mono text-[11px] tracking-[0.3em] text-muted">倒计时结束后自动框选</span>
+          <span className="font-mono text-[11px] tracking-[0.3em] text-muted">{tt('cwCountdownNote')}</span>
           <div className="relative flex h-32 w-32 items-center justify-center border border-amber/40 bg-amber/5">
             <span className="frame-corner -left-px -top-px border-l-2 border-t-2" />
             <span className="frame-corner -right-px -bottom-px border-b-2 border-r-2" />
@@ -397,7 +397,7 @@ export function CaptureWorkspace({
               setCountdown(null);
             }}
           >
-            取消
+            {tt('cwCancel')}
           </button>
         </div>
       </div>
@@ -597,7 +597,7 @@ export function CaptureWorkspace({
 
           {host === 'tauri' && singleFrameMode ? (
             <div className="mt-4 flex flex-wrap items-center gap-2 border border-ink-600/60 bg-ink-850 px-3 py-2">
-              <span className="label shrink-0">窗口截图</span>
+              <span className="label shrink-0">{tt('cwWindowShot')}</span>
               <select
                 className="field !py-1 min-w-0 max-w-[320px] flex-1 !text-[12px]"
                 value={windowId ?? ''}
@@ -605,7 +605,7 @@ export function CaptureWorkspace({
                 onChange={(event) => setWindowId(Number(event.target.value) || null)}
               >
                 {windows.length === 0 ? (
-                  <option value="">没有可选窗口</option>
+                  <option value="">{tt('cwNoWindow')}</option>
                 ) : (
                   windows.map((row) => (
                     <option key={row.id} value={row.id}>
@@ -621,7 +621,7 @@ export function CaptureWorkspace({
                 disabled={!windowId || loading}
                 onClick={() => windowId && void pickWindow(windowId)}
               >
-                截这个窗口
+                {tt('cwShotThisWindow')}
               </button>
               <button
                 type="button"

@@ -52,9 +52,9 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-600/50 px-5 py-3">
         <div className="flex items-baseline gap-3">
-          <span className="label">本地图库</span>
+          <span className="label">{tt('libLocal')}</span>
           <span className="font-mono text-[11px] text-muted">
-            {items.length} 项 · {(totalBytes / 1024 / 1024).toFixed(1)} MB
+            {tt('libCount', { n: items.length, mb: (totalBytes / 1024 / 1024).toFixed(1) })}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -70,10 +70,10 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
               toast(tt('libCleared'), 'ok');
             }}
           >
-            <Trash2 size={13} /> 清空
+            <Trash2 size={13} /> {tt('libClear')}
           </button>
           <button type="button" className="btn btn-accent !py-1.5 text-[12px]" onClick={onOpenCapture}>
-            去捕捉
+            {tt('libGoCapture')}
           </button>
         </div>
       </div>
@@ -83,9 +83,9 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
           <div className="flex h-16 w-16 items-center justify-center border border-ink-600">
             <span className="font-mono text-[11px] text-muted">EMPTY</span>
           </div>
-          <p className="text-[13px] text-muted">还没有存下来的画面</p>
+          <p className="text-[13px] text-muted">{tt('libEmpty')}</p>
           <button type="button" className="btn btn-accent" onClick={onOpenCapture}>
-            截一张试试
+            {tt('libTryOne')}
           </button>
         </div>
       ) : (
@@ -137,7 +137,7 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
 
             {selected.text ? (
               <div className="max-h-[140px] overflow-y-auto border-t border-ink-600 p-3">
-                <span className="label">附带的文字</span>
+                <span className="label">{tt('libAttachedText')}</span>
                 <p className="mt-1 whitespace-pre-wrap text-[12px] leading-5 text-paper/80">{selected.text}</p>
               </div>
             ) : null}
@@ -155,14 +155,14 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
                   }
                 }}
               >
-                <Copy size={14} /> 复制
+                <Copy size={14} /> {tt('libCopy')}
               </button>
               <button
                 type="button"
                 className="btn"
                 onClick={() => downloadBlob(selected.blob, timestampName('stillframe', selected.kind === 'video' ? 'webm' : 'png'))}
               >
-                <Download size={14} /> 下载
+                <Download size={14} /> {tt('libDownload')}
               </button>
               <button
                 type="button"
@@ -174,7 +174,7 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
                   toast(tt('libDeleted'), 'ok');
                 }}
               >
-                <Trash2 size={14} /> 删除这一项
+                <Trash2 size={14} /> {tt('libDeleteOne')}
               </button>
             </div>
           </div>

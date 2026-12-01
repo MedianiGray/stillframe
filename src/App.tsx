@@ -146,11 +146,11 @@ export default function App() {
           <div className="flex items-center gap-2 border-b border-sky-400/20 bg-sky-400/[0.07] px-4 py-1.5 text-[11px] leading-none text-sky-200/85">
             <Keyboard className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
-              主键被其他程序占着，已自动改用备用键位：
+              {tt('hotkeyRemapHead')}
               {hotkeyRemaps
                 .map((item) => `${modeLabel(item.mode, lang)} ${item.keys}`)
                 .join('、')}
-              ，按这组就能直接开拍
+              {tt('hotkeyRemapTail')}
             </span>
             <button
               type="button"
@@ -167,11 +167,11 @@ export default function App() {
           <div className="flex items-center gap-2 border-b border-amber-400/20 bg-amber-400/[0.07] px-4 py-1.5 text-[11px] leading-none text-amber-200/85">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
-              这些快捷键连备用键位都被占用了：
+              {tt('hotkeyAllTaken')}
               {hotkeyIssues
                 .map((item) => `${modeLabel(item.mode, lang)} ${item.keys}`)
                 .join('、')}
-              。从左侧模式卡或快捷浮窗进入
+              {tt('hotkeyJump')}
             </span>
             <button
               type="button"

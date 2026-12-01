@@ -307,7 +307,7 @@ export function SelectionOverlay({ frame, hint, onCancel, onConfirm }: Selection
             commit(full);
           }}
         >
-          <Maximize2 size={13} /> 整屏
+          <Maximize2 size={13} /> {tt('overlayFullScreen')}
         </button>
         <span className="h-[14px] w-px bg-white/15" />
         <button

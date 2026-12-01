@@ -372,9 +372,9 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
         <div className="pointer-events-none absolute left-4 top-3 flex items-center gap-2 font-mono text-[10px] tracking-wider text-muted">
           <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70">{qq.longTool}</span>
           <span>
-            {result.width} × {result.height} · {frames} 屏
+            {tt('scrollSize', { w: result.width, h: result.height, n: frames })}
           </span>
-          {lastOverlap !== null ? <span className="text-muted">重叠 {lastOverlap}px</span> : null}
+          {lastOverlap !== null ? <span className="text-muted">{tt('scrollOverlap', { px: lastOverlap })}</span> : null}
         </div>
       </div>
 

@@ -520,7 +520,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
           </span>
           <span className="text-muted">{qq.operTip}</span>
           <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70" title="{tt('edMoveHint')}">
-            拖动标注可微调 · 方向键 1px / Shift 10px · Del 删除
+            {tt('edMoveHintCompact')}
           </span>
         </div>
 

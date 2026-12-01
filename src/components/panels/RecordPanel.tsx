@@ -507,10 +507,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
         >
           <span className="shrink-0 font-mono text-[10px] tracking-wider text-amber-300/80">FFMPEG</span>
           <span>
-            桌面录屏要用 FFmpeg 编码，本机没找到（正式安装包自带一份，放在安装目录的 binaries\ 下；
-            已查过应用目录、环境变量 STILLFRAME_FFMPEG、系统 PATH）。补回来的三种放法任选其一：
-            把 ffmpeg.exe 放进 Stillframe 同级的 binaries 目录；或设置环境变量 STILLFRAME_FFMPEG 指向
-            该文件；或把它加进 PATH。放好后重启应用即可。下载页：gyan.dev/ffmpeg/builds
+            {tt('recFfmpegNote')}
           </span>
         </div>
       ) : null}
@@ -744,7 +741,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
             className="ml-1 rounded-[2px] bg-[#12B7F5] px-2 py-1 text-[11.5px] text-[#04212E]"
             onClick={() => blob && downloadBlob(blob, timestampName('stillframe', 'webm'))}
           >
-            下载
+            {tt('recDownload')}
           </button>
           <button type="button" className="rounded-[2px] px-2 py-1 text-[11.5px] text-[#C7CDD3] hover:bg-white/10" onClick={() => void save()}>
             <Save size={13} />
