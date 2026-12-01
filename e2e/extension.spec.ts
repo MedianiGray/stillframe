@@ -330,4 +330,54 @@ test.describe('浏览器扩展整页长截', () => {
     expect(darkRows).toBeLessThan(80);
     expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
   });
+
+  test('现实站点组合：吸顶导航 + 固定底栏 + 中途横幅 + 懒加载图', async () => {
+    // 各个特性各自测过，真实站点却是同时在的：导航粘在顶上、cookie 条钉在底下、
+    // 滚一半弹出活动横幅、图片滚到才加载。四件事叠在一起最容易互相打架。
+    const blocks = Array.from({ length: 40 }, (_, i) =>
+      `<p style="margin:0;padding:10px 0;font:16px/1.5 sans-serif">第 ${i + 1} 段：现实站点的正文。</p>` +
+      (i % 4 === 0
+        ? `<img loading="lazy" data-src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='90'%3E%3Crect width='900' height='90' fill='%23e02020'/%3E%3C/svg%3E" style="display:block;width:900px;height:90px">`
+        : ''),
+    ).join('');
+    const page = `<meta charset="utf-8"><body style="margin:0">
+      <div style="position:sticky;top:0;height:64px;background:#004080;color:#fff;font:20px/64px sans-serif;z-index:3">导航</div>
+      <div id="wrap">${blocks}</div>
+      <div style="position:fixed;left:0;right:0;bottom:0;height:56px;background:#e02020;color:#fff;font:14px/56px sans-serif;z-index:2">本站使用 cookie</div>
+      <script>
+        const io = new IntersectionObserver((rows) => {
+          for (const row of rows) {
+            if (!row.isIntersecting) continue;
+            const img = row.target;
+            if (img.dataset.src && !img.src) setTimeout(() => { img.src = img.dataset.src; }, 400);
+          }
+        });
+        document.querySelectorAll('img[data-src]').forEach((img) => io.observe(img));
+        // 抓帧要跑七八秒，1.2 秒后准时弹出横幅：不依赖 scroll 事件（脚本滚屏
+        // 在有的环境不派发 scroll），也不依赖轮询时机，位置稳定可控
+        setTimeout(() => {
+          const bar = document.createElement('div');
+          bar.style.cssText = 'position:fixed;left:0;right:0;top:0;height:48px;background:#b45309;color:#fff;font:16px/48px sans-serif;z-index:4';
+          bar.textContent = '限时活动';
+          document.body.appendChild(bar);
+        }, 1200);
+      </script>
+    </body>`;
+    const { hint, h, docH, blueRows, redRows } = await runCapture(page);
+
+    expect(hint).not.toContain('失败');
+    // 导航与底栏都被认出来（导航可能是逐帧变高的那条路径）
+    expect(hint).toMatch(/吸顶|固定底栏/);
+    expect(hint).toContain('固定底栏 56px');
+    // 1.2 秒后弹出的横幅压住了导航上半段，蓝色只剩导航下沿的十几行；
+    // 关键是不能成倍出现——导航若每屏复制一条，这个数会到几百
+    expect(blueRows).toBeGreaterThan(8);
+    expect(blueRows).toBeLessThan(40);
+    // 红色既在 cookie 条（56 行一条）也在 10 张懒加载红图（各 90 行）：
+    // 约 900 + 56 = 956。cookie 条若被复制成多份，这个数会明显冲到 1200 以上
+    expect(redRows).toBeGreaterThan(850);
+    expect(redRows).toBeLessThan(1100);
+    // 中途横幅与懒加载都在，整页高度不该明显缩水
+    expect(Math.abs(h - docH)).toBeLessThanOrEqual(200);
+  });
 });
