@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import { DICTIONARIES, MODE_DICTIONARIES, MODE_LABEL, modeText, t, setLang, getLang } from '../src/lib/i18n';
+import {
+  QQ_FILTERS,
+  QQ_FILTERS_EN,
+  QQ_PALETTE,
+  QQ_PALETTE_EN,
+  QQ_TOOLS,
+  QQ_TOOLS_EN,
+  type QqFilterId,
+} from '../src/lib/qqspec';
 
 /**
  * 双语回归：英文不许漏键，中文必须与旧文案逐字一致（E2E 里那些标题断言靠它）。
@@ -92,4 +101,21 @@ describe('占位符双语一致', () => {
     expect(tp('scrollAtEnd', { n: 7 }, 'en')).toContain('7 screens');
     expect(tp('scrollStitched', undefined, 'zh')).toBe('拼接成功，重叠 {px}px');
   });
+});
+
+test('qqspec 英文表覆盖工具/色板/滤镜全集', () => {
+  const toolIds = QQ_TOOLS.map((item) => item.id).sort();
+  expect(Object.keys(QQ_TOOLS_EN).sort()).toEqual(toolIds);
+  for (const item of QQ_TOOLS) expect(QQ_TOOLS_EN[item.id].trim()).not.toBe('');
+
+  const paletteValues = QQ_PALETTE.map((item) => item.value.toLowerCase()).sort();
+  expect(Object.keys(QQ_PALETTE_EN).map((key) => key.toLowerCase()).sort()).toEqual(paletteValues);
+  for (const key of Object.keys(QQ_PALETTE_EN)) expect(QQ_PALETTE_EN[key]).toMatch(/^[A-Za-z &]+$/);
+
+  const filterIds = QQ_FILTERS.map((item) => item.id).sort();
+  expect(Object.keys(QQ_FILTERS_EN).sort()).toEqual(filterIds);
+  for (const id of Object.keys(QQ_FILTERS_EN) as QqFilterId[]) expect(QQ_FILTERS_EN[id].trim()).not.toBe('');
+
+  // 英文名不得直接复用中文原值
+  for (const item of QQ_TOOLS) expect(QQ_TOOLS_EN[item.id]).not.toBe(item.tip);
 });

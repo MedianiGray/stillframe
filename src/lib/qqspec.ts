@@ -175,3 +175,44 @@ export const QQ_TEXT_EN: Record<QqTextKey, string> = {
   translateOrigin: 'Source text',
   nailLimit: 'Pin limit reached. Close some pinned shots first.',
 };
+
+/** 英文口径：工具、色板、滤镜的英文显示名，与上面中文原值一一对应（中文仍是基准）。 */
+export const QQ_TOOLS_EN: Record<QqTool['id'], string> = {
+  rect: 'Rectangle tool',
+  ellipse: 'Ellipse tool',
+  arrow: 'Arrow tool',
+  pen: 'Brush tool',
+  mosaic: 'Mosaic tool',
+  text: 'Text tool',
+  step: 'Number tool',
+};
+
+export const QQ_PALETTE_EN: Record<string, string> = {
+  '#800000': 'Brown',
+  '#FB3838': 'Red',
+  '#F7883A': 'Dark amber',
+  '#FFFF00': 'Yellow',
+  '#308430': 'Dark green',
+  '#99CC00': 'Green',
+  '#385AD3': 'Dark blue',
+  '#3894E4': 'Blue',
+  '#800080': 'Dark pink',
+  '#F31BF3': 'Pink',
+  '#009999': 'Teal',
+  '#16DCDC': 'Light blue',
+};
+
+export const QQ_FILTERS_EN: Record<QqFilterId, string> = {
+  none: 'Original',
+  sunshine: 'Sunshine coast',
+  lomo: 'LOMO',
+  ageing: 'Old photo',
+  gray: 'Black & white',
+  sketch: 'Sketch',
+  classiclomo: 'Classic LOMO',
+  rainbow: 'Rainbow',
+  copperplate: 'Copperplate',
+  polaroid: 'Polaroid',
+  sweet: 'Soft sweet',
+  nightfall: 'Dusk',
+};

@@ -5,7 +5,7 @@ import { getShot, listShots, deleteShot, clearShots } from '../lib/storage';
 import { copyBlobToClipboard, downloadBlob, timestampName } from '../lib/image';
 import type { ShotMeta, ShotRecord } from '../lib/types';
 import { useToast } from './Toasts';
-import { useT } from '../lib/i18n';
+import { useLang, useT } from '../lib/i18n';
 
 interface LibraryViewProps {
   refreshKey: number;
@@ -15,6 +15,7 @@ interface LibraryViewProps {
 export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
   const toast = useToast();
   const tt = useT();
+  const lang = useLang();
   const [items, setItems] = useState<ShotMeta[]>([]);
   const [selected, setSelected] = useState<ShotRecord | null>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -106,7 +107,9 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
               </div>
               <div className="flex items-center justify-between border-t border-ink-600/60 px-2 py-1.5">
                 <span className="font-mono text-[10px] text-muted">
-                  {new Date(item.createdAt).toLocaleString('zh-CN', { hour12: false }).slice(5, 16)}
+                  {new Date(item.createdAt).toLocaleString(lang === 'en' ? 'en-GB' : 'zh-CN', {
+                    hour12: false,
+                  }).slice(5, 16)}
                 </span>
                 <span className="font-mono text-[10px] text-muted">{(item.bytes / 1024).toFixed(0)}K</span>
               </div>

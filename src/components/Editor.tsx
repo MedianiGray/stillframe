@@ -519,7 +519,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
             {size.w} × {size.h}
           </span>
           <span className="text-muted">{qq.operTip}</span>
-          <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70" title="{tt('edMoveHint')}">
+          <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70" title={tt('edMoveHint')}>
             {tt('edMoveHintCompact')}
           </span>
         </div>

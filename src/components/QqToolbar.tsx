@@ -21,8 +21,17 @@ import {
   X,
 } from 'lucide-react';
 import type { AnnotationKind } from '../lib/types';
-import { QQ_FILTERS, QQ_PALETTE, QQ_TOOLS, QQ_WIDTHS, type QqFilterId } from '../lib/qqspec';
-import { useQqText, useT } from '../lib/i18n';
+import {
+  QQ_FILTERS,
+  QQ_FILTERS_EN,
+  QQ_PALETTE,
+  QQ_PALETTE_EN,
+  QQ_TOOLS,
+  QQ_TOOLS_EN,
+  QQ_WIDTHS,
+  type QqFilterId,
+} from '../lib/qqspec';
+import { useLang, useQqText, useT } from '../lib/i18n';
 
 export interface QqToolbarState {
   tool: AnnotationKind;
@@ -86,6 +95,8 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
   const active = state.tool;
   const qq = useQqText();
   const tt = useT();
+  const lang = useLang();
+  const en = lang === 'en';
 
   return (
     <div className="pointer-events-auto flex flex-col items-end gap-1.5">
@@ -102,7 +113,7 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
               <button
                 key={item.id}
                 type="button"
-                title={item.label}
+                title={en ? QQ_FILTERS_EN[item.id] : item.label}
                 className={`h-[46px] w-[64px] rounded-[2px] border px-1 text-[11px] transition-colors ${
                   state.filter === item.id
                     ? 'border-[#12B7F5] bg-[#12B7F5]/15 text-[#8FDDFF]'
@@ -113,7 +124,7 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
                   setFilterOpen(false);
                 }}
               >
-                {item.label}
+                {en ? QQ_FILTERS_EN[item.id] : item.label}
               </button>
             ))}
           </div>
@@ -160,8 +171,8 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
               <button
                 key={item.value}
                 type="button"
-                title={item.name}
-                aria-label={item.name}
+                title={en ? QQ_PALETTE_EN[item.value] : item.name}
+                aria-label={en ? QQ_PALETTE_EN[item.value] : item.name}
                 className={`h-[18px] w-[18px] rounded-[2px] border ${
                   state.color.toLowerCase() === item.value.toLowerCase() ? 'border-white' : 'border-black/40'
                 }`}
@@ -195,7 +206,7 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
             <button
               key={item.id}
               type="button"
-              title={item.tip}
+              title={en ? QQ_TOOLS_EN[item.id] : item.tip}
               aria-pressed={active === item.id}
               className={`${BTN} ${active === item.id ? BTN_ON : ''}`}
               onClick={() => actions.onTool(item.id)}
