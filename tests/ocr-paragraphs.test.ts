@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dropNoise } from '../src/lib/paragraphs';
 import { groupParagraphs } from '../src/lib/ocr';
 
 type Box = { text: string; x0: number; y0: number; y1: number };
@@ -42,5 +43,20 @@ describe('取字段落归并', () => {
   it('居中标题不当成第二栏，顺序仍在最前', () => {
     const rows = [box('大标题', 300, 60), box('正文第一行', 40, 120), box('正文第二行', 40, 140)];
     expect(groupParagraphs(rows)).toEqual(['大标题', '正文第一行正文第二行']);
+  });
+});
+
+
+// 低置信的一两个符号行（图标、边框被读成字）不该混进结果；真词哪怕短也留着。
+describe('噪声行过滤', () => {
+  it('符号噪声丢掉，短标签留下', () => {
+    const rows = [
+      { text: '&', confidence: 11 },
+      { text: '| @', confidence: 63 },
+      { text: 'SF', confidence: 79 },
+      { text: '8', confidence: 8 },
+      { text: '校园网络维护记录', confidence: 20 },
+    ];
+    expect(dropNoise(rows).map((row) => row.text)).toEqual(['| @', 'SF', '校园网络维护记录']);
   });
 });

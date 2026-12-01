@@ -5,11 +5,24 @@
  * 不该为了跑一次测准把整个 tesseract worker 一起加载进来。
  */
 
+/** 丢掉"符号开大会"的噪声行：低置信 + 没有汉字、也没有两个以上拉丁字母的行。 */
+export function dropNoise<T extends { text: string; confidence?: number }>(lines: T[]): T[] {
+  return lines.filter((line) => {
+    const text = line.text.trim();
+    const hasCjk = /[\u3400-\u9fff]/.test(text);
+    const hasWord = /[A-Za-z]{2,}|\d{2,}/.test(text);
+    if (hasCjk || hasWord) return true;
+    return (line.confidence ?? 0) >= 45;
+  });
+}
+
 export interface OcrLineBox {
   text: string;
   x0: number;
   y0: number;
   y1: number;
+  /** 引擎给这一行的置信度 0–100；缺省按 0，只影响噪声行的取舍。 */
+  confidence?: number;
 }
 
 const CJK = /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/;

@@ -1,7 +1,7 @@
 import { t, tp } from './i18n';
 import { createWorker, PSM } from 'tesseract.js';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
-import { fallbackParagraphs, groupParagraphs, type OcrLineBox } from './paragraphs';
+import { dropNoise, fallbackParagraphs, groupParagraphs, type OcrLineBox } from './paragraphs';
 import { cropToBand, detectColumns, type Band } from './columns';
 
 // 聚段规则搬到了 `paragraphs.ts`（纯函数，量化脚本要单独加载），
@@ -359,10 +359,11 @@ export async function recognize(
     .setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' })
     .catch((error) => console.warn('[ocr] 设置版面档失败', error));
 
-  type RawLine = { text?: string; bbox?: { x0?: number; y0?: number; y1?: number } };
+  type RawLine = { text?: string; confidence?: number; bbox?: { x0?: number; y0?: number; y1?: number } };
   const collect = (result: Awaited<ReturnType<OcrWorker['recognize']>>, offsetX = 0): OcrLineBox[] =>
     ((result.data as unknown as { lines?: RawLine[] }).lines ?? []).map((line) => ({
       text: line.text ?? '',
+      confidence: line.confidence ?? 0,
       x0: (line.bbox?.x0 ?? 0) + offsetX,
       y0: line.bbox?.y0 ?? 0,
       y1: line.bbox?.y1 ?? 0,
@@ -392,7 +393,9 @@ export async function recognize(
 
   rawText = rawText.replace(/\n{3,}/g, '\n\n').trim();
 
-  const rawLines = parts.filter((line) => line.text.trim().length > 0 && line.y1 > line.y0);
+  const rawLines = dropNoise(
+    parts.filter((line) => line.text.trim().length > 0 && line.y1 > line.y0),
+  );
 
   const paragraphs = groupParagraphs(rawLines);
   // 可编辑区保留识别出的原始行结构（贴合截图里的换行，复制出去能直接对行），
