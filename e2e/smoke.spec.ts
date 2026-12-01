@@ -24,9 +24,9 @@ test('待机页说清网页版的边界，并给出桌面版入口', async ({ pa
   // 常驻的热键与贴图置顶只有桌面版有。这句话必须在页面上说清，不能让人猜。
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText(/共享屏幕/)).toBeVisible();
-  const link = page.getByRole('link', { name: '桌面版怎么装' });
+  const link = page.getByRole('link', { name: '下载桌面版' });
   await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute('href', /github\.com\/MedianiGray\/stillframe/);
+  await expect(link).toHaveAttribute('href', /github\.com\/MedianiGray\/stillframe\/releases/);
   // 待机页不再有与左侧栏重复的模式卡片和长段说明
   await expect(page.getByText('框选、标注、导出一步到位')).toBeVisible();
 });

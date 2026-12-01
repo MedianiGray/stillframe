@@ -703,7 +703,7 @@ export function CaptureWorkspace({
                   {' '}
                   <a
                     className="text-amber/85 underline decoration-amber/30 underline-offset-2 hover:text-amber"
-                    href="https://github.com/MedianiGray/stillframe/blob/master/README.md"
+                    href="https://github.com/MedianiGray/stillframe/releases/latest"
                     target="_blank"
                     rel="noreferrer"
                   >

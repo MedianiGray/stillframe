@@ -718,6 +718,28 @@
 - 新增 smoke 用例：待机页能看见含「共享屏幕」的边界说明、「桌面版怎么装」链接指向仓库；顺带钉住模式副标题仍在。
 - 实拍 `en-shots/30-idle-compact.png`（1280×720，一屏装下，顶对齐）。
 
+### 5.29 桌面版分发：从「只能下 CI 工件」到公开 Release
+
+**问题**：用户的原话是「只能在软件内使用，没办法使用到电脑其他环境」。上一节已经把网页版的边界说准——能截整屏或某个窗口，但每次都要重新授权；热键、贴图置顶、隐藏自身窗口只有桌面版有。于是问题落到「桌面版怎么拿到手」。
+
+**当时的实际状况（三条都是查过的事实）**
+1. 仓库 GitHub Releases 页实测为空（「There aren't any releases here」）。README 只能教人自己 `cargo tauri build`，等于把普通用户挡在「装 Rust + MSVC」这一步外面。
+2. `ci.yml` 的 `windows-installer` 作业确实在 master 上出包，但产物是 Actions 工件——**下载要登录 GitHub**，而且只保留 14 天。对外部用户等于没有。
+3. 云环境里没有 Windows，也没有可用 token（`GITHUB_TOKEN` 是占位值，API 401），所以没法在本机直接打 NSIS 包再上传。
+
+**做法**：新增 `.github/workflows/release.yml`，触发条件是 `push: tags: ['v*']`（外加手动 dispatch），步骤与 CI 的 NSIS 作业同源：装 Node 与 Rust → `npm ci` → `cargo install tauri-cli` → `npm run build` → 拉 gyan.dev 的 ffmpeg essentials 放进 `desktop/binaries` → `cargo tauri build --bundles nsis --config tauri.build.json` → `Get-FileHash` 出 `SHA256SUMS.txt` → `softprops/action-gh-release` 把 exe 与校验和挂到同名 Release（`permissions: contents: write`，用 workflow 自带的 token，不需要外部密钥）。
+
+配套改动：
+- 待机页那句边界后面的链接从「桌面版怎么装 → README」改成「下载桌面版 → `releases/latest`」；`desktopInstall` 两条文案同步改（zh「下载桌面版」/ en「Download the desktop app」），smoke 用例断言 href 落在 `/releases`。
+- README 的桌面端一节前置了一段「不想自己编：直接去 Releases 下 `Stillframe_*_x64-setup.exe`」，并写明未签名会触发 SmartScreen、可用同页 `SHA256SUMS.txt` 核对；同时点明安装包是打标签时自动构建的，不是手工上传。
+
+**验收（可核事实）**
+- 打 `v0.4.0` 标签（指向 `dd09807`），Release #1 全绿；`releases/latest` 页实测列出 2 个附件：`Stillframe_0.4.0_x64-setup.exe`（39.4 MB）与 `SHA256SUMS.txt`（98 B）。
+- 把安装包真下载下来核过：41,316,073 字节，`file` 判为 `PE32 executable (GUI) ... Nullsoft Installer self-extracting archive`；本地 `sha256sum` = `12a7d1cb…dd1d4f4`，与 Release 页与 `SHA256SUMS.txt` 上的一致。
+- 链接改动后：`tsc -b --noEmit` 干净、单测 132 条全绿、`npm run build` 通过（bundle `main-uoOMfDnn.js`）、`smoke.spec.ts` 3 条全绿。
+
+**留档的区别**：这一点与 Windows 本机上早前那个 `Stillframe_0.4.0_x64-setup.exe`（41,323,110 字节）不是同一份二进制——CI 环境的 rustc 版本与打包时间不同，大小会差几 KB。能用同一个版本号，但校验和必然不同，所以对外只认 Release 上那份。
+
 ## 6 质量与验收
 
 ### 6.1 单元测试
