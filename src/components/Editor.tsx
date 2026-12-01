@@ -9,7 +9,7 @@ import { putShot } from '../lib/storage';
 import { describeSave, saveBlob } from '../lib/save';
 import { applyFilter } from '../lib/filters';
 import type { QqFilterId } from '../lib/qqspec';
-import { useQqText } from '../lib/i18n';
+import { useQqText, useT } from '../lib/i18n';
 import { useToast } from './Toasts';
 import { QqToolbar } from './QqToolbar';
 import type { Settings } from '../lib/settings';
@@ -45,6 +45,7 @@ const nextId = () => {
 export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr, onTranslate, onRecord, pinFull = false }: EditorProps) {
   const toast = useToast();
   const qq = useQqText();
+  const tt = useT();
   const [tool, setTool] = useState<AnnotationKind>('rect');
   const [color, setColor] = useState('#FB3838');
   const [weight, setWeight] = useState(3);
@@ -336,7 +337,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     out.width = image.width;
     out.height = image.height;
     const ctx = out.getContext('2d');
-    if (!ctx) throw new Error('无法创建导出画布');
+    if (!ctx) throw new Error(tt('edExportCanvasFailed'));
     ctx.drawImage(base, 0, 0);
     drawAnnotations(ctx, annotations, { mosaicSource: base });
     return out;
@@ -366,20 +367,20 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   }, [compose]);
 
   const handleFinish = useCallback(async () => {
-    setBusy('正在复制');
+    setBusy(tt('edCopying'));
     try {
       await copyOut();
       toast(qq.copyDone, 'ok');
       onClose();
     } catch (error) {
-      toast(errText(error, '复制失败'), 'warn');
+      toast(errText(error, tt('edCopyFailed')), 'warn');
     } finally {
       setBusy(null);
     }
   }, [copyOut, onClose, toast]);
 
   const handleSave = async () => {
-    setBusy('正在保存');
+    setBusy(tt('edSaving'));
     try {
       const format = settings.imageFormat;
       const ext = format === 'jpeg' ? 'jpg' : 'png';
@@ -389,9 +390,9 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
       const mode = settings.autoSaveEnabled ? 'auto' : 'manual';
       const result = await saveBlob(blob, filename, mode);
       if (result.via !== 'canceled') await persist(blob, filename);
-      toast(result.ok ? `${describeSave(result)} · 已存入图库` : describeSave(result), result.ok ? 'ok' : 'warn');
+      toast(result.ok ? tt('edSavedToLibrary', { say: describeSave(result) }) : describeSave(result), result.ok ? 'ok' : 'warn');
     } catch (error) {
-      toast(errText(error, '保存截图失败'), 'warn');
+      toast(errText(error, tt('edSaveFailed')), 'warn');
     } finally {
       setBusy(null);
     }
@@ -497,7 +498,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
         >
           <canvas
             ref={baseRef}
-            aria-label="截图预览"
+            aria-label={tt('edPreviewAlt')}
             className="absolute inset-0 h-full w-full"
           />
           <canvas
@@ -518,7 +519,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
             {size.w} × {size.h}
           </span>
           <span className="text-muted">{qq.operTip}</span>
-          <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70" title="拖动标注可挪位置；方向键 1px，Shift 加方向键 10px；Del 删除">
+          <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70" title="{tt('edMoveHint')}">
             拖动标注可微调 · 方向键 1px / Shift 10px · Del 删除
           </span>
         </div>
@@ -534,7 +535,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
             <input
               autoFocus
               value={textDraft.value}
-              placeholder="输入文字，回车确认"
+              placeholder={tt('edTextPlaceholder')}
               className="w-[280px] border border-[#12B7F5] bg-ink-900 px-2 py-1.5 text-[13px] text-paper outline-none"
               onChange={(event) => setTextDraft({ ...textDraft, value: event.target.value })}
               onKeyDown={(event) => {
@@ -589,7 +590,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
                   const out = compose();
                   onPin(out.toDataURL('image/png'), out.width, out.height);
                 } catch {
-                  toast('贴图失败', 'warn');
+                  toast(tt('edPinFailed'), 'warn');
                 }
               },
               onRecord: () => onRecord?.(),

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Copy, Minus, Pin, Plus, X } from 'lucide-react';
 import { useToast } from './Toasts';
+import { useT } from '../lib/i18n';
 
 export interface PinItem {
   id: string;
@@ -16,6 +17,7 @@ interface PinLayerProps {
 
 export function PinLayer({ pins, onClose }: PinLayerProps) {
   const toast = useToast();
+  const tt = useT();
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[60]">
@@ -31,12 +33,12 @@ export function PinLayer({ pins, onClose }: PinLayerProps) {
                 const response = await fetch(pin.dataUrl);
                 const blob = await response.blob();
                 if (typeof ClipboardItem === 'undefined' || !navigator.clipboard) {
-                  throw new Error('不支持');
+                  throw new Error(tt('pinUnsupported'));
                 }
                 await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                toast('贴图已复制', 'ok');
+                toast(tt('pinCopied'), 'ok');
               } catch {
-                toast('复制失败，请用下载', 'warn');
+                toast(tt('pinCopyFailed'), 'warn');
               }
             }}
           />
@@ -61,6 +63,7 @@ function PinCard({
   onClose: () => void;
   onCopy: () => void;
 }) {
+  const tt = useT();
   const [pos, setPos] = useState({ x: 24 + order * 18, y: 24 + order * 18 });
   const [scale, setScale] = useState(1);
   const [nat, setNat] = useState({
@@ -113,7 +116,7 @@ function PinCard({
           <button
             type="button"
             className="text-muted hover:text-paper"
-            aria-label="缩小贴图"
+            aria-label={tt('pinZoomOut')}
             onClick={() => setScale((value) => clampScale(value * 0.85))}
           >
             <Minus size={12} />
@@ -121,15 +124,15 @@ function PinCard({
           <button
             type="button"
             className="text-muted hover:text-paper"
-            aria-label="放大贴图"
+            aria-label={tt('pinZoomIn')}
             onClick={() => setScale((value) => clampScale(value * 1.18))}
           >
             <Plus size={12} />
           </button>
-          <button type="button" className="text-muted hover:text-paper" onClick={onCopy} aria-label="复制贴图">
+          <button type="button" className="text-muted hover:text-paper" onClick={onCopy} aria-label={tt('pinCopy')}>
             <Copy size={12} />
           </button>
-          <button type="button" className="text-muted hover:text-signal-warn" onClick={onClose} aria-label="关闭贴图">
+          <button type="button" className="text-muted hover:text-signal-warn" onClick={onClose} aria-label={tt('pinClose')}>
             <X size={12} />
           </button>
         </div>
@@ -137,7 +140,7 @@ function PinCard({
 
       <img
         src={pin.dataUrl}
-        alt="贴图"
+        alt={tt('pinLabel')}
         className="block w-full select-none"
         draggable={false}
         onLoad={(event) => {

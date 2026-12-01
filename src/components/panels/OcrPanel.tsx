@@ -8,7 +8,7 @@ import { hostKind, nativeTessdata } from '../../lib/desktop';
 import { makeThumbnail, downloadBlob, timestampName } from '../../lib/image';
 import { paragraphsToMarkdown } from '../../lib/markdown';
 import { putShot } from '../../lib/storage';
-import { t, useLang, type Lang } from '../../lib/i18n';
+import { t, useLang, useT, type Lang } from '../../lib/i18n';
 import { useToast } from '../Toasts';
 
 interface OcrPanelProps {
@@ -41,6 +41,7 @@ const statusText = (state: string, lang: Lang): string => STATUS_TEXT[state]?.[l
 export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: OcrPanelProps) {
   const uiLang = useLang();
   const toast = useToast();
+  const tt = useT();
   const [lang, setLang] = useState(settings.ocrLang || 'chi_sim+eng');
   const [text, setText] = useState('');
   const [paragraphs, setParagraphs] = useState<string[]>([]);
@@ -59,7 +60,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
     setBusy(true);
     setError('');
     setProgress(0);
-    setStatus('准备语言包');
+    setStatus(tt('ocrPhasePrepare'));
     try {
       const blob = await toOcrBlob(image);
       const result = await recognize(blob, {
@@ -75,11 +76,11 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
       setText(result.text);
       setParagraphs(result.paragraphs);
       setConfidence(result.confidence);
-      toast(result.text ? `识别完成 · ${result.paragraphs.length} 段` : '没有识别到文字', result.text ? 'ok' : 'warn');
+      toast(result.text ? tt('ocrDoneCount', { n: result.paragraphs.length }) : tt('ocrEmpty'), result.text ? 'ok' : 'warn');
     } catch (error) {
-      const message = errText(error, '识别失败，可能是语言包下载失败');
+      const message = errText(error, tt('ocrFailHint'));
       // 页面上只留一句话，原始错误打进控制台，排查时不用猜
-      console.debug('[ocr] 识别失败', error);
+      console.debug(tt('ocrLogFail'), error);
       setError(message);
       toast(message, 'warn');
     } finally {
@@ -100,9 +101,9 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      toast('已复制文字', 'ok');
+      toast(tt('ocrCopiedText'), 'ok');
     } catch {
-      toast('复制失败，请手动选中', 'warn');
+      toast(tt('ocrCopyFailed'), 'warn');
     }
   };
 
@@ -118,16 +119,16 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
     if (!source.length) return;
     const doc = paragraphsToMarkdown(source, {
       kind: read?.kind,
-      footer: '本地识别 · stillframe',
+      footer: tt('ocrSourceName'),
     });
     downloadBlob(new Blob([doc], { type: 'text/markdown;charset=utf-8' }), timestampName('取字', 'md'));
-    toast(`已导出 Markdown · ${source.length} 段`, 'ok');
+    toast(tt('ocrExportMd', { n: source.length }), 'ok');
   };
 
   const save = async () => {
     try {
       const blob = await new Promise<Blob>((resolve, reject) => {
-        image.toBlob((value) => (value ? resolve(value) : reject(new Error('导出失败'))), 'image/png');
+        image.toBlob((value) => (value ? resolve(value) : reject(new Error(tt('ocrExportFailed')))), 'image/png');
       });
       await putShot({
         id: `img_${Date.now()}`,
@@ -141,9 +142,9 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
         thumb: makeThumbnail(image, 240),
       });
       onSaved();
-      toast('已连同识别文本存入图库', 'ok');
+      toast(tt('ocrSavedToLib'), 'ok');
     } catch {
-      toast('存入图库失败', 'warn');
+      toast(tt('ocrSaveLibFailed'), 'warn');
     }
   };
 
@@ -253,7 +254,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                 type="button"
                 className="shrink-0 font-mono text-[10px] text-amber hover:underline"
                 onClick={applySuggested}
-                title="只是建议，点不点由你决定"
+                title={tt('ocrAdviceNote')}
               >
                 {t('ocrApply', uiLang)}
                 {read.actionLabel}
@@ -277,7 +278,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                     className="shrink-0 font-mono text-[9px] text-muted opacity-0 transition group-hover:opacity-100 hover:text-paper"
                     onClick={() => {
                       void navigator.clipboard?.writeText(paragraph);
-                      toast(`已复制第 ${index + 1} 段`, 'ok');
+                      toast(tt('ocrCopiedPara', { i: index + 1 }), 'ok');
                     }}
                   >
                     {t('ocrCopy', uiLang)}
@@ -313,7 +314,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
             className="btn mt-1.5 w-full"
             disabled={!text}
             onClick={exportDocs}
-            title="按当前视图导出 Markdown：清单补「-」，代码包代码块"
+            title={tt('ocrMdTip')}
           >
             <FileDown size={14} /> {t('ocrExport', uiLang)}
           </button>
@@ -324,7 +325,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(text);
-                toast('已复制，已收起取字台', 'ok');
+                toast(tt('ocrCopiedCollapsed'), 'ok');
                 onClose();
               } catch {
                 toast('复制失败，请手动选中', 'warn');
