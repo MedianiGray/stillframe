@@ -1,3 +1,4 @@
+import { t, tp } from './i18n';
 import { errText } from './errors';
 import { downloadBlob } from './image';
 import { hostKind, nativeSave, nativeWriteShot } from './desktop';
@@ -19,7 +20,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
     reader.onload = () => {
       const value = typeof reader.result === 'string' ? reader.result : '';
       if (value) resolve(value);
-      else reject(new Error('无法读取图像数据'));
+      else reject(new Error(t('saveReadFailed')));
     };
     reader.onerror = () => reject(new Error('无法读取图像数据'));
     reader.readAsDataURL(blob);
@@ -50,7 +51,7 @@ export async function saveBlob(blob: Blob, filename: string, mode: SaveMode): Pr
       return {
         ok: false,
         via: 'failed',
-        message: errText(error, '系统保存失败'),
+        message: errText(error, t('saveSystemFailed')),
       };
     }
   }
@@ -64,16 +65,16 @@ export async function saveBlob(blob: Blob, filename: string, mode: SaveMode): Pr
     return { ok: true, via: 'download' };
   }
 
-  return { ok: false, via: 'failed', message: '自动保存目录未授权' };
+  return { ok: false, via: 'failed', message: t('saveDirNotAllowed') };
 }
 
 /** 把保存结果说成人话，界面与 toast 共用。 */
 export function describeSave(result: SaveResult): string {
   if (result.ok) {
-    if (result.via === 'native') return result.path ? `已保存到 ${result.path}` : '已保存';
-    if (result.via === 'directory') return '已写入自动保存目录';
-    return '已下载';
+    if (result.via === 'native') return result.path ? tp('saveTo', { path: result.path }) : t('saveDone');
+    if (result.via === 'directory') return t('saveToDir');
+    return t('saveDownloaded');
   }
-  if (result.via === 'canceled') return '已取消保存';
-  return result.message ?? '保存失败';
+  if (result.via === 'canceled') return t('saveCanceled');
+  return result.message ?? t('saveFailed');
 }

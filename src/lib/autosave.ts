@@ -1,3 +1,4 @@
+import { t } from './i18n';
 type DirectoryHandle = FileSystemDirectoryHandle & {
   queryPermission?: (descriptor: { mode: 'readwrite' }) => Promise<PermissionState>;
   requestPermission?: (descriptor: { mode: 'readwrite' }) => Promise<PermissionState>;
@@ -16,7 +17,7 @@ interface PickerWindow {
 
 export async function chooseDirectory(): Promise<string> {
   const picker = (window as unknown as PickerWindow).showDirectoryPicker;
-  if (!picker) throw new Error('当前浏览器不支持目录授权，请改用下载');
+  if (!picker) throw new Error(t('dirAuthUnsupported'));
   const picked = await picker({ mode: 'readwrite' });
   handle = picked;
   localStorage.setItem(KEY, picked.name);

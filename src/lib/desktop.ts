@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /**
  * 宿主桥：同一套 UI 跑在三种容器里，这里判断"我在哪"并把能力对齐。
  *
@@ -67,13 +68,13 @@ function dataUrlToCanvas(dataUrl: string): Promise<HTMLCanvasElement> {
       canvas.height = image.naturalHeight;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        reject(new Error('无法创建画布'));
+        reject(new Error(t('canvasFailed')));
         return;
       }
       ctx.drawImage(image, 0, 0);
       resolve(canvas);
     };
-    image.onerror = () => reject(new Error('无法解码原生命令返回的图像'));
+    image.onerror = () => reject(new Error(t('nativeDecodeFailed')));
     image.src = dataUrl;
   });
 }
@@ -138,7 +139,7 @@ export async function nativeCaptureFrame(
     | { dataUrl?: string; display?: HostDisplay }
     | null;
   if (!payload || typeof payload.dataUrl !== 'string' || !payload.dataUrl.startsWith('data:image')) {
-    throw new Error('原生命令没有返回图像');
+    throw new Error(t('nativeNoImage'));
   }
   const displayInfo: HostDisplay = payload.display ?? {
     id: 0,
@@ -178,11 +179,11 @@ export async function nativeCaptureScreen(display?: number): Promise<HTMLCanvasE
     if (bridge.hasCapture && !bridge.hasCapture()) {
       // 首次使用：先拉系统授权，让用户允许后再点一次。
       bridge.requestScreenCapture?.();
-      throw new Error('已请求屏幕录制授权，请在系统弹窗里允许后再点一次「开始捕捉」');
+      throw new Error(t('recordPermRequested'));
     }
     const payload = bridge.captureScreen();
     if (typeof payload !== 'string' || !payload.startsWith('data:image')) {
-      throw new Error(payload || 'Android 壳没有返回图像，请检查屏幕录制授权');
+      throw new Error(payload || t('androidNoImage'));
     }
     return dataUrlToCanvas(payload);
   }
@@ -191,7 +192,7 @@ export async function nativeCaptureScreen(display?: number): Promise<HTMLCanvasE
   if (!invoke) return null;
   const payload = await invoke('capture_screen', { display });
   if (typeof payload !== 'string' || !payload.startsWith('data:image')) {
-    throw new Error('原生命令没有返回图像');
+    throw new Error(t('nativeNoImage'));
   }
   return dataUrlToCanvas(payload);
 }
@@ -219,7 +220,7 @@ export async function nativeCaptureRegion(
     display,
   });
   if (typeof payload !== 'string' || !payload.startsWith('data:image')) {
-    throw new Error('原生命令没有返回图像');
+    throw new Error(t('nativeNoImage'));
   }
   return dataUrlToCanvas(payload);
 }
@@ -238,7 +239,7 @@ export async function nativeCaptureWindow(id: number): Promise<HTMLCanvasElement
   if (!invoke) return null;
   const payload = await invoke('capture_window', { id });
   if (typeof payload !== 'string' || !payload.startsWith('data:image')) {
-    throw new Error('原生命令没有返回窗口画面');
+    throw new Error(t('nativeNoWindowImage'));
   }
   return dataUrlToCanvas(payload);
 }
@@ -400,7 +401,7 @@ export async function nativeScroll(
   delta?: number,
 ): Promise<void> {
   const invoke = desktopInvoke();
-  if (!invoke) throw new Error('自动滚动需要桌面壳');
+  if (!invoke) throw new Error(t('autoscrollNeedShell'));
   await invoke('scroll_at', { x: Math.round(x), y: Math.round(y), notches, target, delta });
 }
 
@@ -610,6 +611,6 @@ export async function nativeAutostartEnabled(): Promise<boolean> {
 
 export async function nativeSetAutostart(enabled: boolean): Promise<void> {
   const invoke = desktopInvoke();
-  if (!invoke) throw new Error('只有桌面端才能设置开机自启');
+  if (!invoke) throw new Error(t('autostartDesktopOnly'));
   await invoke('set_autostart', { enabled });
 }

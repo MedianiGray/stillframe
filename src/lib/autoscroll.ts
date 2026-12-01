@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /**
  * 自动滚动长截图的判定层。
  *
@@ -103,7 +104,7 @@ export function sampledDifference(a: HTMLCanvasElement, b: HTMLCanvasElement): n
     tmp.width = cols;
     tmp.height = rows;
     const ctx = tmp.getContext('2d');
-    if (!ctx) throw new Error('无法创建取样画布');
+    if (!ctx) throw new Error(t('sampleCanvasFailed'));
     ctx.drawImage(canvas, 0, 0, cols, rows);
     return ctx.getImageData(0, 0, cols, rows).data;
   };

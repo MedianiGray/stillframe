@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { ShotMeta, ShotRecord } from './types';
 
 const DB_NAME = 'stillframe';
@@ -18,7 +19,7 @@ function openDb(): Promise<IDBDatabase> {
       }
     };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('打开本地图库失败'));
+    request.onerror = () => reject(request.error ?? new Error(t('dbOpenFailed')));
   });
   return dbPromise;
 }
@@ -32,7 +33,7 @@ export async function putShot(record: ShotRecord): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const request = tx(db, 'readwrite').put(record);
     request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error ?? new Error('保存到图库失败'));
+    request.onerror = () => reject(request.error ?? new Error(t('dbPutFailed')));
   });
 }
 
@@ -46,7 +47,7 @@ export async function listShots(): Promise<ShotMeta[]> {
       );
       resolve(rows.sort((a, b) => b.createdAt - a.createdAt));
     };
-    request.onerror = () => reject(request.error ?? new Error('读取图库失败'));
+    request.onerror = () => reject(request.error ?? new Error(t('dbListFailed')));
   });
 }
 
@@ -55,7 +56,7 @@ export async function getShot(id: string): Promise<ShotRecord | null> {
   return new Promise((resolve, reject) => {
     const request = tx(db, 'readonly').get(id);
     request.onsuccess = () => resolve((request.result as ShotRecord | undefined) ?? null);
-    request.onerror = () => reject(request.error ?? new Error('读取图库条目失败'));
+    request.onerror = () => reject(request.error ?? new Error(t('dbGetFailed')));
   });
 }
 
@@ -64,7 +65,7 @@ export async function deleteShot(id: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const request = tx(db, 'readwrite').delete(id);
     request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error ?? new Error('删除图库条目失败'));
+    request.onerror = () => reject(request.error ?? new Error(t('dbDeleteFailed')));
   });
 }
 
@@ -73,7 +74,7 @@ export async function clearShots(): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const request = tx(db, 'readwrite').clear();
     request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error ?? new Error('清空图库失败'));
+    request.onerror = () => reject(request.error ?? new Error(t('dbClearFailed')));
   });
 }
 

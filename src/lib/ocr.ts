@@ -1,3 +1,4 @@
+import { t, tp } from './i18n';
 import { createWorker } from 'tesseract.js';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { fallbackParagraphs, groupParagraphs, type OcrLineBox } from './paragraphs';
@@ -146,11 +147,11 @@ export async function preloadLanguages(langCodes: string[], options: PreloadOpti
     const cacheKey = `./${code}.traineddata`;
     const cached = await idbGet(cacheKey).catch(() => undefined);
     if (cached instanceof Uint8Array && cached.length > 0) {
-      options.onProgress?.((index + 1) / total, `语言包就绪 ${code}`);
+      options.onProgress?.((index + 1) / total, tp('ocrPackReady', { code }));
       continue;
     }
 
-    options.onProgress?.(index / total, `读取内置语言包 ${code}`);
+    options.onProgress?.(index / total, tp('ocrPackRead', { code }));
     let gz: Uint8Array | null = null;
     if (options.loadGzBase64) {
       const base64 = await options.loadGzBase64(code).catch(() => null);
@@ -158,18 +159,18 @@ export async function preloadLanguages(langCodes: string[], options: PreloadOpti
     }
 
     if (!gz) {
-      options.onProgress?.(index / total, `下载语言包 ${code}`);
+      options.onProgress?.(index / total, tp('ocrPackDownload', { code }));
       const response = await fetch(`${resolvedBase}/${code}.traineddata.gz`);
-      if (!response.ok) throw new Error(`语言包 ${code} 下载失败：HTTP ${response.status}`);
+      if (!response.ok) throw new Error(tp('ocrPackFail', { code, status: response.status }));
       gz = new Uint8Array(await response.arrayBuffer());
     }
 
-    options.onProgress?.(index / total, `解压语言包 ${code}`);
+    options.onProgress?.(index / total, tp('ocrPackUnzip', { code }));
     // 有些静态服务器（含 vite dev/preview）会对 .gz 直接发 Content-Encoding: gzip，
     // 浏览器已替我们解压过一层，再解一次就会失败。按 gzip magic 判断要不要解。
     const bytes = isGzip(gz) ? await gunzip(gz) : gz;
     await idbSet(cacheKey, bytes);
-    options.onProgress?.((index + 1) / total, `语言包就绪 ${code}`);
+    options.onProgress?.((index + 1) / total, tp('ocrPackReady', { code }));
   }
 }
 
@@ -231,7 +232,7 @@ export async function toOcrBlob(image: HTMLCanvasElement, maxEdge = 2400): Promi
 
   const exportFrom = (canvas: HTMLCanvasElement) =>
     new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('识别图像导出失败'))), 'image/png');
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(t('ocrExportFailed')))), 'image/png');
     });
 
   if (Math.abs(scale - 1) < 0.01) return exportFrom(image);
@@ -240,7 +241,7 @@ export async function toOcrBlob(image: HTMLCanvasElement, maxEdge = 2400): Promi
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('无法创建缩放画布');
+  if (!ctx) throw new Error(t('zoomCanvasFailed'));
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);

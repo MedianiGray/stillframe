@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Rect } from './types';
 
 export function canvasFromSource(
@@ -9,7 +10,7 @@ export function canvasFromSource(
   canvas.width = Math.max(1, Math.round(width));
   canvas.height = Math.max(1, Math.round(height));
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('无法创建画布上下文');
+  if (!ctx) throw new Error(t('canvasFailed'));
   ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
@@ -23,7 +24,7 @@ export function canvasFromSource(
  * 而且顺手把 EXIF 方向处理掉了。
  */
 export async function canvasFromFile(file: File): Promise<HTMLCanvasElement> {
-  if (!file.type.startsWith('image/')) throw new Error('这不是图片文件');
+  if (!file.type.startsWith('image/')) throw new Error(t('notImage'));
   const bitmap = await createImageBitmap(file);
   try {
     return canvasFromSource(bitmap, bitmap.width, bitmap.height);
@@ -40,7 +41,7 @@ export function cropCanvas(source: HTMLCanvasElement, rect: Rect): HTMLCanvasEle
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('无法创建画布上下文');
+  if (!ctx) throw new Error(t('canvasFailed'));
   ctx.drawImage(source, x, y, w, h, 0, 0, w, h);
   return canvas;
 }
@@ -58,7 +59,7 @@ export function canvasToBlob(
     canvas.toBlob(
       (blob) => {
         if (blob) resolve(blob);
-        else reject(new Error('导出图片失败'));
+        else reject(new Error(t('exportImageFailed')));
       },
       format === 'jpeg' ? 'image/jpeg' : 'image/png',
       quality,
@@ -83,7 +84,7 @@ export function downloadBlob(blob: Blob, filename: string): void {
 
 export async function copyBlobToClipboard(blob: Blob): Promise<void> {
   if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
-    throw new Error('当前环境不支持直接写入图片剪贴板，请改用下载');
+    throw new Error(t('clipboardUnsupported'));
   }
   await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
 }
@@ -101,7 +102,7 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('读取文件失败'));
+    reader.onerror = () => reject(new Error(t('fileReadFailed')));
     reader.readAsDataURL(blob);
   });
 }

@@ -1,3 +1,4 @@
+import { t, tp } from './i18n';
 import type { Settings } from './settings';
 import type { Glossary } from './glossary';
 
@@ -39,9 +40,9 @@ export async function translateText(
   glossary: Glossary = {},
 ): Promise<TranslateResult> {
   const trimmed = text.trim();
-  if (!trimmed) throw new Error('没有可翻译的文字');
+  if (!trimmed) throw new Error(t('trNoText'));
   if (!providerReady(settings)) {
-    throw new Error('翻译服务尚未配置，请到设置页填写接口地址与密钥');
+    throw new Error(t('trNotConfigured'));
   }
 
   switch (settings.translateProvider) {
@@ -52,7 +53,7 @@ export async function translateText(
     case 'libre':
       return translateWithLibre(trimmed, settings);
     default:
-      throw new Error('翻译服务尚未配置');
+      throw new Error(t('trNotConfiguredShort'));
   }
 }
 
@@ -88,14 +89,14 @@ async function translateWithOpenAI(text: string, settings: Settings, glossary: G
     }),
   });
   if (!response.ok) {
-    throw new Error(`翻译接口返回 ${response.status}，请检查地址与密钥`);
+    throw new Error(tp('trHttpStatus', { status: response.status }));
   }
   const data = (await response.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
   const translated = data.choices?.[0]?.message?.content?.trim();
-  if (!translated) throw new Error('翻译接口没有返回内容');
-  return { text: translated, provider: 'OpenAI 兼容接口' };
+  if (!translated) throw new Error(t('trNoContent'));
+  return { text: translated, provider: t('providerOpenAI') };
 }
 
 async function translateWithDeepL(text: string, settings: Settings): Promise<TranslateResult> {
@@ -111,10 +112,10 @@ async function translateWithDeepL(text: string, settings: Settings): Promise<Tra
     },
     body,
   });
-  if (!response.ok) throw new Error(`DeepL 返回 ${response.status}`);
+  if (!response.ok) throw new Error(tp('trDeepLStatus', { status: response.status }));
   const data = (await response.json()) as { translations?: Array<{ text: string }> };
   const translated = data.translations?.[0]?.text;
-  if (!translated) throw new Error('DeepL 没有返回译文');
+  if (!translated) throw new Error(t('trDeepLEmpty'));
   return { text: translated, provider: 'DeepL' };
 }
 
@@ -131,8 +132,8 @@ async function translateWithLibre(text: string, settings: Settings): Promise<Tra
       format: 'text',
     }),
   });
-  if (!response.ok) throw new Error(`LibreTranslate 返回 ${response.status}`);
+  if (!response.ok) throw new Error(tp('trLibreStatus', { status: response.status }));
   const data = (await response.json()) as { translatedText?: string };
-  if (!data.translatedText) throw new Error('LibreTranslate 没有返回译文');
+  if (!data.translatedText) throw new Error(t('trLibreEmpty'));
   return { text: data.translatedText, provider: 'LibreTranslate' };
 }

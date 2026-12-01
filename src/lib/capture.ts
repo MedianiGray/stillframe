@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { canvasFromSource } from './image';
 import { nativeCaptureFrame, nativeCaptureScreen } from './desktop';
 
@@ -41,7 +42,7 @@ export function displayCaptureSupported(): boolean {
 
 export async function openScreenSession(options: ScreenOptions = {}): Promise<CaptureSource> {
   if (!displayCaptureSupported()) {
-    throw new Error('当前浏览器不支持屏幕捕捉，请使用桌面端或 Chrome / Edge');
+    throw new Error(t('capUnsupported'));
   }
   const audio = options.audio ?? false;
   const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -57,7 +58,7 @@ export async function openScreenSession(options: ScreenOptions = {}): Promise<Ca
   await new Promise<void>((resolve, reject) => {
     const done = () => resolve();
     video.onloadedmetadata = done;
-    video.onerror = () => reject(new Error('无法读取屏幕画面'));
+    video.onerror = () => reject(new Error(t('capReadFailed')));
     window.setTimeout(done, 1500);
   });
 
@@ -72,7 +73,7 @@ export async function openScreenSession(options: ScreenOptions = {}): Promise<Ca
 
   if (!video.videoWidth) {
     stop();
-    throw new Error('屏幕捕捉没有返回画面，请重新授权');
+    throw new Error(t('capNoFrame'));
   }
 
   return { stream, video, audioTracks, stop };
@@ -90,13 +91,13 @@ export async function openNativeSession(options: NativeOptions = {}): Promise<Ca
   // capture_frame 是后加的命令，老壳没有就退回只抓画面（origin 按 0,0 处理）。
   const first = await nativeCaptureFrame(options.display).catch(() => null);
   const fallback = first ? null : await nativeCaptureScreen(options.display);
-  if (!first && !fallback) throw new Error('原生宿主不可用');
+  if (!first && !fallback) throw new Error(t('nativeHostUnavailable'));
   const canvas = document.createElement('canvas');
   const image = first?.canvas ?? fallback!;
   canvas.width = image.width;
   canvas.height = image.height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('无法创建画布上下文');
+  if (!ctx) throw new Error(t('canvasFailed'));
   ctx.drawImage(image, 0, 0);
   const displayId = first?.display?.id;
   const origin = { x: first?.display?.x ?? 0, y: first?.display?.y ?? 0 };
@@ -159,7 +160,7 @@ function frameSize(source: HTMLVideoElement | HTMLCanvasElement): { width: numbe
 export function grabFrame(source: HTMLVideoElement | HTMLCanvasElement): HTMLCanvasElement {
   const { width, height } = frameSize(source);
   if (!width || !height) {
-    throw new Error('画面尚未就绪，请稍后重试');
+    throw new Error(t('frameNotReady'));
   }
   return canvasFromSource(source, width, height);
 }
@@ -173,7 +174,7 @@ export function grabRegion(
   canvas.width = Math.max(1, Math.round(rect.w));
   canvas.height = Math.max(1, Math.round(rect.h));
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('无法创建画布上下文');
+  if (!ctx) throw new Error(t('canvasFailed'));
   ctx.drawImage(frame, Math.round(rect.x), Math.round(rect.y), canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
   return canvas;
 }

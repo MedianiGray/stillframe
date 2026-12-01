@@ -1,3 +1,4 @@
+import { t } from './i18n';
 export interface StitchResult {
   canvas: HTMLCanvasElement;
   overlap: number;
@@ -17,7 +18,7 @@ function rowSignatures(canvas: HTMLCanvasElement, cols = 96): RowSignatures {
   tmp.width = cols;
   tmp.height = rows;
   const ctx = tmp.getContext('2d');
-  if (!ctx) throw new Error('无法创建画布上下文');
+  if (!ctx) throw new Error(t('canvasFailed'));
   ctx.drawImage(canvas, 0, 0, cols, rows);
   const pixels = ctx.getImageData(0, 0, cols, rows).data;
   const data = new Float32Array(rows * cols);
@@ -115,7 +116,7 @@ export function stitchVertical(
   canvas.width = Math.max(top.width, bottom.width);
   canvas.height = Math.max(1, height);
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('无法创建画布上下文');
+  if (!ctx) throw new Error(t('canvasFailed'));
   ctx.drawImage(top, 0, 0);
   ctx.drawImage(bottom, 0, top.height - overlap);
   return { canvas, overlap, confidence };
@@ -127,7 +128,7 @@ function rotate90(source: HTMLCanvasElement, clockwise: boolean): HTMLCanvasElem
   out.width = source.height;
   out.height = source.width;
   const ctx = out.getContext('2d');
-  if (!ctx) throw new Error('无法创建画布上下文');
+  if (!ctx) throw new Error(t('canvasFailed'));
   ctx.translate(out.width / 2, out.height / 2);
   ctx.rotate((clockwise ? Math.PI : -Math.PI) / 2);
   ctx.drawImage(source, -source.width / 2, -source.height / 2);

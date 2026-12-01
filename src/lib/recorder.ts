@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Rect } from './types';
 
 export interface RecorderOptions {
@@ -69,7 +70,7 @@ export class RegionRecorder {
     canvas.width = w - (w % 2);
     canvas.height = h - (h % 2);
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('无法创建录制画布');
+    if (!ctx) throw new Error(t('recordCanvasFailed'));
     this.canvas = canvas;
     this.ctx = ctx;
 
@@ -161,7 +162,7 @@ export class RegionRecorder {
     return new Promise((resolve, reject) => {
       const recorder = this.recorder;
       if (!recorder) {
-        reject(new Error('录制尚未开始'));
+        reject(new Error(t('recordNotStarted')));
         return;
       }
       recorder.onstop = () => {
@@ -173,7 +174,7 @@ export class RegionRecorder {
         recorder.stop();
       } catch (error) {
         this.cleanup();
-        reject(error instanceof Error ? error : new Error('停止录制失败'));
+        reject(error instanceof Error ? error : new Error(t('recordStopFailed')));
       }
     });
   }
