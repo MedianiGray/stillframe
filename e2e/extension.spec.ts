@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { chromium } from 'playwright';
+import { existsSync } from 'node:fs';
 import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const EXT_DIR = fileURLToPath(new URL('../extension', import.meta.url));
-const CHROMIUM = process.env.CHROMIUM_PATH;
+// 本机没装 playwright 自带浏览器，用 CHROMIUM_PATH 指系统 chromium；CI 里装好了就直接用
+const CHROMIUM = process.env.CHROMIUM_PATH || (existsSync(chromium.executablePath()) ? undefined : null);
 
 /**
  * 扩展的整页长截只有真浏览器 + 真扩展环境能验：popup 要调 chrome.tabs.captureVisibleTab。
@@ -16,7 +18,7 @@ const CHROMIUM = process.env.CHROMIUM_PATH;
  * 所以把副本的 manifest 换成 host_permissions 再测——测的是抓帧与拼接逻辑，不是授权路径。
  */
 test.describe('浏览器扩展整页长截', () => {
-  test.skip(!CHROMIUM, '未设置 CHROMIUM_PATH（本机无 chromium 时跳过扩展用例）');
+  test.skip(CHROMIUM === null, '本机与 CI 都没有 chromium，跳过扩展用例');
 
   test('滚屏抓帧 → 自动量重叠 → 拼成整页', async () => {
     const work = await mkdtemp(join(tmpdir(), 'stillframe-ext-'));
