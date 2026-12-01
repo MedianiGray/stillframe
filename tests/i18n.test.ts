@@ -31,7 +31,7 @@ describe('i18n 词典', () => {
     for (const mode of MODES) {
       for (const lang of ['zh', 'en'] as const) {
         const text = MODE_DICTIONARIES[lang][mode];
-        for (const field of ['heading', 'subtitle', 'title', 'tagline', 'detail'] as const) {
+        for (const field of ['heading', 'subtitle', 'title', 'tagline'] as const) {
           expect(text[field].trim(), `${lang}.${mode}.${field}`).not.toBe('');
         }
         expect(text.keys.length).toBe(3);

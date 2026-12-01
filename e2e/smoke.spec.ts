@@ -19,6 +19,18 @@ test('首页加载捕捉台，五种模式都能切换', async ({ page }) => {
   }
 });
 
+test('待机页说清网页版的边界，并给出桌面版入口', async ({ page }) => {
+  // 用户反馈「只能在软件内使用」：网页版其实能截整屏或某个窗口，但每次都要重新选，
+  // 常驻的热键与贴图置顶只有桌面版有。这句话必须在页面上说清，不能让人猜。
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText(/共享屏幕/)).toBeVisible();
+  const link = page.getByRole('link', { name: '桌面版怎么装' });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', /github\.com\/MedianiGray\/stillframe/);
+  // 待机页不再有与左侧栏重复的模式卡片和长段说明
+  await expect(page.getByText('框选、标注、导出一步到位')).toBeVisible();
+});
+
 test('图库与设置可以打开并返回', async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
 

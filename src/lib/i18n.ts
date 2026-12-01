@@ -87,7 +87,6 @@ type ModeId = 'snap' | 'scroll' | 'record' | 'ocr' | 'translate';
 interface ModeText {
   title: string;
   tagline: string;
-  detail: string;
   keys: [string, string, string];
   heading: string;
   subtitle: string;
@@ -319,9 +318,10 @@ const ZH = {
   hotkeyTip: 'Ctrl+Alt+Q 呼出快捷浮窗 · 主键 Ctrl+Alt+S / C / R / O / F（被占用时自动换 Ctrl+Shift+同字母）直接进入对应模式',
   cwRefreshing: '刷新中',
   cwRefresh: '刷新',
-  capLimitWeb: '网页端受浏览器沙箱限制：截屏必须由你逐次授权，无法全局热键，也无法隐藏自身窗口或让贴图常驻最前。这三项在桌面端由系统接口实现，源码见仓库 desktop 目录。',
-  capLimitAndroid: 'Android 壳已接管系统截屏与悬浮窗。录屏需要一次 MediaProjection 授权，且系统要求常驻一条前台通知；连续取帧走 PNG 回传，帧率受限于系统截屏耗时。',
-  capLimitDesktop: '桌面壳已接管系统截屏、置顶贴图与全局热键，截图前会自动收起自身窗口。录屏为原生连续抓帧并按 30fps 排帧，实测 1080p 区域约 20–30fps（抓帧 8–29ms/帧，视桌面内容与机器而定）；点「开始录制」后要先等首帧就绪，按钮显示「准备中…」。',
+  capLimitWeb: '网页版每次截图都要在「共享屏幕」里选一次画面——可以选整块屏幕或某个窗口，但选完只对这一次有效；热键、贴图置顶这些常驻能力，只能在桌面版里用。',
+  capLimitAndroid: 'Android 版能截全系统画面与悬浮窗；录屏需一次系统授权，并会常驻一条前台通知。',
+  desktopInstall: '桌面版怎么装',
+  capLimitDesktop: '桌面版能截任意程序与窗口，贴图可置顶，全局热键随时呼出；录屏原生抓帧，1080p 区域约 20–30fps。',
   setTitle: '设置',
   setSubtitle: '这些配置只存在这台机器上，不随账号同步。',
   setSaved: '设置已保存',
@@ -703,8 +703,9 @@ const EN: typeof ZH = {
   hotkeyTip: 'Ctrl+Alt+Q opens the quick panel · Ctrl+Alt+S / C / R / O / F enter each mode directly (falls back to Ctrl+Shift with the same letter when taken)',
   cwRefreshing: 'Refreshing',
   cwRefresh: 'Refresh',
-  capLimitWeb: 'The web build is bound by the browser sandbox: every capture needs your explicit permission, there are no global hotkeys, and it cannot hide its own window or keep pins always-on-top. On the desktop these three are handled by OS APIs — see the desktop folder in the repo.',
-  capLimitAndroid: 'The Android shell handles system capture and the floating window itself. Recording needs one MediaProjection grant and the system requires a persistent foreground notification; frames come back as PNG, so the frame rate is bounded by system capture cost.',
+  capLimitWeb: 'Every web capture asks you to pick a screen or window in the share dialog, and that pick lasts for one capture. Always-on hotkeys and always-on-top pins only exist in the desktop app.',
+  capLimitAndroid: 'The Android build captures the whole screen and floats over other apps; recording needs one system grant and shows a persistent notification.',
+  desktopInstall: 'How to install the desktop app',
   capLimitDesktop: 'The desktop shell handles system capture, always-on-top pins and global hotkeys, and hides its own window before a capture. Recording grabs frames natively and lays them out at 30fps; measured on 1080p areas it runs about 20–30fps (8–29ms per frame, depending on desktop content and machine). After pressing Start recording it waits for the first frame, showing Preparing… on the button.',
   setTitle: 'Settings',
   setSubtitle: 'These settings live on this machine only and are not synced to your account.',
@@ -893,8 +894,6 @@ const MODE_ZH: Record<ModeId, ModeText> = {
     subtitle: '框选、标注、导出一步到位',
     title: '区域截图',
     tagline: '框一块屏幕，立刻落笔标注',
-    detail:
-      '冻结当前画面后自由框选，随后进入标注台：矩形、椭圆、箭头、画刷、马赛克、文字、序号笔，配 12 色 QQ 原值色板、三档线宽与 12 款滤镜，一次成图。',
     keys: ['框选时带 8 倍放大镜与色号', '工具栏顺序对齐 QQ 截图', '导出 PNG / JPEG 并可复制到剪贴板'],
   },
   scroll: {
@@ -902,8 +901,6 @@ const MODE_ZH: Record<ModeId, ModeText> = {
     subtitle: '滚动采集后自动拼接',
     title: '滚动长图',
     tagline: '一边滚，一边把画面缝起来',
-    detail:
-      '锁定一个区域后，你在目标窗口里滚动内容，每滚一屏点一次追加，程序自动寻找重叠行并拼接成整页长图；纵向、横向都成立。',
     keys: ['按行特征自动对重叠', '可手动指定重叠像素', '拼接结果可继续标注导出'],
   },
   record: {
@@ -911,8 +908,6 @@ const MODE_ZH: Record<ModeId, ModeText> = {
     subtitle: '区域裁切录制',
     title: '区域录屏',
     tagline: '只录你要的那一块',
-    detail:
-      '框定区域后按帧裁切录制，可同时收录系统声音与麦克风；录制中用 QQ 录屏条那六件套边讲边画，标注会合进成片。',
     keys: ['区域裁切录制', '系统声 + 麦克风混音', '录制中可标注、可激光笔'],
   },
   ocr: {
@@ -920,8 +915,6 @@ const MODE_ZH: Record<ModeId, ModeText> = {
     subtitle: '本地 OCR',
     title: '提取文字',
     tagline: '画面里的字，直接变成可选文本',
-    detail:
-      '对框选区域做本地文字识别，中英混排自动分段，结果可复制、可存进图库备注。',
     keys: ['本地识别，不上传图片', '中英混排', '识别结果可二次编辑'],
   },
   translate: {
@@ -929,7 +922,6 @@ const MODE_ZH: Record<ModeId, ModeText> = {
     subtitle: '识别后翻译',
     title: '屏幕翻译',
     tagline: '取字之后顺手译成你的语言',
-    detail: '先识别画面文字，再调用你配置的翻译接口输出译文，原文与译文左右对照。',
     keys: ['支持 OpenAI 兼容 / DeepL / LibreTranslate', '原文译文对照', '可复制译文'],
   },
 };
@@ -940,8 +932,6 @@ const MODE_EN: Record<ModeId, ModeText> = {
     subtitle: 'Select, annotate, export in one pass',
     title: 'Region snap',
     tagline: 'Frame a slice of screen, annotate on the spot',
-    detail:
-      'Freeze the screen, drag out a region, then annotate: rect, ellipse, arrow, pen, mosaic, text and step numbers, with the 12-colour palette, three stroke widths and 12 filters. One pass to the final image.',
     keys: ['8x magnifier with colour readout', 'Toolbar order matches the classic picker', 'Export PNG / JPEG and copy to clipboard'],
   },
   scroll: {
@@ -949,8 +939,6 @@ const MODE_EN: Record<ModeId, ModeText> = {
     subtitle: 'Scroll, capture, stitch automatically',
     title: 'Scrolling capture',
     tagline: 'Scroll once, stitch the page together',
-    detail:
-      'Lock a region, scroll the target window and append each screenful; overlap rows are found automatically and stitched into one long page — vertically or horizontally.',
     keys: ['Row-feature overlap matching', 'Manual overlap override', 'Result can be annotated further'],
   },
   record: {
@@ -958,8 +946,6 @@ const MODE_EN: Record<ModeId, ModeText> = {
     subtitle: 'Region-cropped recording',
     title: 'Region recording',
     tagline: 'Record only the part you need',
-    detail:
-      'Crop recording to a region frame by frame, with system audio and microphone mixed in; annotate while recording and the marks are burned into the video.',
     keys: ['Region-cropped recording', 'System + mic mix', 'Annotate and laser-pointer while recording'],
   },
   ocr: {
@@ -967,7 +953,6 @@ const MODE_EN: Record<ModeId, ModeText> = {
     subtitle: 'Local recognition, nothing uploaded',
     title: 'Extract text',
     tagline: 'Text on screen, turned into selectable words',
-    detail: 'Local recognition on the selected region, mixed Chinese/English split into paragraphs; copy the result or save it with a note.',
     keys: ['Runs locally, images never uploaded', 'Mixed Chinese + English', 'Editable result'],
   },
   translate: {
@@ -975,7 +960,6 @@ const MODE_EN: Record<ModeId, ModeText> = {
     subtitle: 'Recognise, then translate',
     title: 'Screen translation',
     tagline: 'Read the text, then hand it to your translator',
-    detail: 'Recognise the region first, then call the translation provider you configured, with source and target side by side.',
     keys: ['OpenAI-compatible / DeepL / LibreTranslate', 'Side-by-side compare', 'Copy the translation'],
   },
 };

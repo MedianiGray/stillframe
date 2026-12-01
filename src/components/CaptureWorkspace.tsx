@@ -550,8 +550,8 @@ export function CaptureWorkspace({
           </div>
         </div>
       ) : null}
-      <div className="stage-grid flex min-h-0 flex-1 items-center justify-center px-6 py-8">
-        <div className="w-full max-w-[840px]">
+      <div className="stage-grid flex min-h-0 flex-1 items-start justify-center overflow-auto px-6 py-8">
+        <div className="w-full max-w-[720px]">
           <input
             ref={fileInputRef}
             type="file"
@@ -572,26 +572,21 @@ export function CaptureWorkspace({
             data-testid="import-multi-input"
             onChange={(event) => void importMulti(event.target.files)}
           />
-          <div className="flex items-start gap-4">
-            <div className="relative flex h-14 w-14 shrink-0 items-center justify-center border border-amber/40 bg-amber/10">
+          <div className="flex items-center gap-3">
+            <div className="relative flex h-11 w-11 shrink-0 items-center justify-center border border-amber/40 bg-amber/10">
               <span className="frame-corner -left-px -top-px border-l-2 border-t-2" />
               <span className="frame-corner -right-px -bottom-px border-b-2 border-r-2" />
-              <Icon size={22} className="text-amber" />
+              <Icon size={18} className="text-amber" />
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-3">
-                <h2 className="text-[26px] font-semibold tracking-tight text-paper">{text.title}</h2>
-                <span className="font-mono text-[11px] text-muted">{meta.accent}</span>
-              </div>
-              <p className="mt-1 text-[13px] text-paper/70">{text.tagline}</p>
+              <h2 className="text-[22px] font-semibold tracking-tight text-paper">{text.title}</h2>
+              <p className="mt-0.5 text-[13px] text-paper/70">{text.tagline}</p>
             </div>
           </div>
 
-          <p className="mt-5 max-w-[640px] text-[13px] leading-6 text-paper/75">{text.detail}</p>
-
           <ul className="mt-4 flex flex-wrap gap-1.5">
             {text.keys.map((key) => (
-              <li key={key} className="flex min-w-0 flex-1 basis-[220px] items-start gap-2 break-words border border-ink-600/60 bg-ink-850 px-2.5 py-2 text-[11.5px] leading-5 text-muted">
+              <li key={key} className="flex min-w-0 flex-1 basis-[200px] items-start gap-2 break-words border border-ink-600/60 bg-ink-850 px-2.5 py-1.5 text-[11px] leading-5 text-muted">
                 <span className="mt-2 h-1 w-1 shrink-0 bg-amber/70" />
                 {key}
               </li>
@@ -646,13 +641,6 @@ export function CaptureWorkspace({
                 ))}
               </div>
             ) : null}
-            <span className="font-mono text-[10px] tracking-wider text-muted">
-              {host === 'web'
-                ? tt('capNoteWeb')
-                : host === 'android'
-                  ? tt('capNoteAndroid')
-                  : tt('capNoteDesktop')}
-            </span>
           </div>
           {mode === 'scroll' && host !== 'tauri' ? (
             <p className="mt-3 max-w-[640px] border-l-2 border-amber/50 bg-ink-850/60 px-3 py-2 text-[12px] leading-6 text-paper/70">
@@ -702,30 +690,7 @@ export function CaptureWorkspace({
             </div>
           ) : null}
 
-          <div className="mt-8 sprocket opacity-30" />
-
-          <div className="mt-6 grid gap-2 sm:grid-cols-5">
-            {(Object.keys(MODE_META) as ToolMode[]).map((key) => {
-              const item = MODE_META[key];
-              const ItemIcon = item.icon;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className={`group flex flex-col items-start gap-2 border p-3 text-left transition-colors ${
-                    key === mode ? 'border-amber/60 bg-amber/5' : 'border-ink-600/60 bg-ink-850 hover:border-ink-500'
-                  }`}
-                  onClick={() => onMode(key)}
-                >
-                  <ItemIcon size={15} className={key === mode ? 'text-amber' : 'text-muted'} />
-                  <span className="text-[12px] text-paper/85">{modeText(key, lang).title}</span>
-                  <span className="font-mono text-[9.5px] tracking-wider text-muted">{item.accent}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-6 flex items-start gap-2 border-l-2 border-signal-warn/50 bg-ink-850 px-3 py-2.5">
+          <div className="mt-5 flex items-start gap-2 border-l-2 border-signal-warn/50 bg-ink-850 px-3 py-2">
             <ShieldAlert size={14} className="mt-0.5 shrink-0 text-signal-warn/80" />
             <p className="text-[11.5px] leading-5 text-muted">
               {host === 'web'
@@ -733,6 +698,19 @@ export function CaptureWorkspace({
                 : host === 'android'
                   ? tt('capLimitAndroid')
                   : tt('capLimitDesktop')}
+              {host === 'web' ? (
+                <>
+                  {' '}
+                  <a
+                    className="text-amber/85 underline decoration-amber/30 underline-offset-2 hover:text-amber"
+                    href="https://github.com/MedianiGray/stillframe/blob/master/README.md"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {tt('desktopInstall')}
+                  </a>
+                </>
+              ) : null}
             </p>
           </div>
         </div>
