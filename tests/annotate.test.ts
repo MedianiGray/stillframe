@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { snapAngle, squareRect, toNativeAnnotation } from '../src/lib/annotate';
+import { drawAnnotations, snapAngle, squareRect, toNativeAnnotation } from '../src/lib/annotate';
 
 describe('squareRect', () => {
   it('正向斜拖取较长边变正方形', () => {
@@ -75,6 +75,16 @@ describe('toNativeAnnotation', () => {
     expect(text.size).toBeCloseTo(18 / W, 10);
     expect(text.pos).toEqual([0.1, 0.9]);
     expect(text.text).toBe('标注进成片');
+    // 缺省行距按 1.28 传给桌面壳，成片与画布才是同一套行距。
+    expect(text.lineHeight).toBeCloseTo(1.28, 10);
+
+    const wide = toNativeAnnotation(
+      { kind: 'text', color: '#FFFFFF', size: 18, pos: { x: 0, y: 0 }, text: 'a\nb', lineHeight: 1.6 },
+      W,
+      H,
+      4000,
+    );
+    expect(wide.lineHeight).toBeCloseTo(1.6, 10);
   });
 
   it('选区尺寸为 0 时不产生 Inf / NaN', () => {
@@ -86,5 +96,39 @@ describe('toNativeAnnotation', () => {
     );
     expect(Number.isFinite(payload.width)).toBe(true);
     expect(payload.a?.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('drawAnnotations 文字行距', () => {
+  /** 只留一条记录：fillText 的 (文字, x, y)。 */
+  function fakeCtx(): { ctx: CanvasRenderingContext2D; calls: [string, number, number][] } {
+    const calls: [string, number, number][] = [];
+    const ctx = new Proxy({}, {
+      get: (_target, prop) => {
+        if (prop === 'fillText') return (text: string, x: number, y: number) => calls.push([text, x, y]);
+        if (prop === 'measureText') return () => ({ width: 0 });
+        return () => undefined;
+      },
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    return { ctx, calls };
+  }
+
+  it('两行文字按下 字号 × 行距 的步进排布', () => {
+    const { ctx, calls } = fakeCtx();
+    drawAnnotations(ctx, [
+      { id: 'a1', kind: 'text', color: '#FFFFFF', size: 18, pos: { x: 10, y: 20 }, text: 'L1\nL2', lineHeight: 1.6 },
+    ]);
+    expect(calls.map((call) => call[0])).toEqual(['L1', 'L2']);
+    expect(calls[0][2]).toBe(20);
+    expect(calls[1][2]).toBeCloseTo(20 + 18 * 1.6, 6);
+  });
+
+  it('没写行距时落回 1.28，不叠字也不散架', () => {
+    const { ctx, calls } = fakeCtx();
+    drawAnnotations(ctx, [
+      { id: 'a2', kind: 'text', color: '#FFFFFF', size: 18, pos: { x: 0, y: 0 }, text: 'L1\nL2' },
+    ]);
+    expect(calls[1][2]).toBeCloseTo(18 * 1.28, 6);
   });
 });

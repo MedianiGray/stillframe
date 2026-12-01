@@ -272,7 +272,8 @@ test('界面语言：切成英文后导航与页面标题跟着换，设置里�
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
   await page.getByTestId('settings-lang').selectOption('zh');
   // 设置面板是「改草稿、点保存才生效」，语言也走同一条路径
-  await page.getByRole('button', { name: '保存', exact: true }).click();
+  // 草稿还是英文，保存按钮当下就叫 Save，点了才切回中文
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: '设置', level: 1 })).toBeVisible();
 });
 
@@ -283,9 +284,66 @@ test('界面语言：取字面板的按钮与提示也跟着换英文', async ({
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await openSample(page, 'OCR', 'Capture · OCR');
   // 面板标题与三个主按钮都要是英文；中文「复制 / 存图库 / 返回捕捉台」一个都不该剩
-  // 取字面板打开时，待机页那张模式卡的标题也叫 Extract text，所以这里不能用全文匹配（会命中两处）
-  await expect(page.getByRole('heading', { name: 'Extract text', exact: true })).toBeVisible();
+  // 取字面板的标题是面板上的小标签（span.label），不是 h1；
+  // 待机页那张模式卡也叫 Extract text，所以取第一个并锁精确文本
+  await expect(page.getByText('Extract text', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy and close', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Back to capture', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '存图库', exact: true })).toHaveCount(0);
+});
+test('文字标注：Enter 提交不误触完成，Shift+Enter 换行，行距可调', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await openSample(page, '截图', '捕捉台 · 截图');
+  await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 40_000 });
+
+  const canvas = page.getByTestId('annotation-canvas');
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+
+  /** 画布上有颜色像素的包围盒，用来判断"字有没有落地、行距有没有变大"。 */
+  const readInk = () =>
+    canvas.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      let minY = c.height;
+      let maxY = -1;
+      for (let y = 0; y < c.height; y += 1) {
+        for (let x = 0; x < c.width; x += 1) {
+          if (data[(y * c.width + x) * 4 + 3] > 10) {
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      return maxY < 0 ? null : { y: minY, h: maxY - minY };
+    });
+
+  // 选文字工具后在画布上点一下：输入框必须活下来（早先按下就挂、被同一次
+  // click 的焦点切换吹掉，文字工具等于点不出字）。
+  await page.locator('button[title="文字工具"]').click();
+  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.4);
+  const input = page.locator('textarea').first();
+  await expect(input).toBeVisible({ timeout: 10_000 });
+  await expect(input).toBeFocused();
+
+  await input.fill('第一行');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('第二行');
+  await page.keyboard.press('Enter');
+
+  // Enter 只提交文字，不许顺手"完成截图"把编辑台关掉
+  await expect(input).toBeHidden({ timeout: 5_000 });
+  await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible();
+  const one = await readInk();
+  expect(one, '两行文字应当落在画布上').not.toBeNull();
+
+  // 选中这条字，把行距拉到 1.6：整体高度必须变高
+  await page.locator('button', { hasText: /^1\.6$/ }).first().click();
+  const wide = await readInk();
+  expect(wide).not.toBeNull();
+  if (!one || !wide) return;
+  expect(wide.h).toBeGreaterThan(one.h + 4);
 });

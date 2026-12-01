@@ -51,6 +51,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   const [weight, setWeight] = useState(3);
   const [mosaicBlock, setMosaicBlock] = useState(12);
   const [fontSize, setFontSize] = useState(18);
+  const [lineHeight, setLineHeight] = useState(1.28);
   const [filter, setFilter] = useState<QqFilterId>('none');
   const [history, setHistory] = useState<Annotation[][]>([[]]);
   const [index, setIndex] = useState(0);
@@ -59,6 +60,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   /** 拖动过程中的预览列表；松手才进撤销栈，中途不给历史里刷垃圾帧。 */
   const [moving, setMoving] = useState<Annotation[] | null>(null);
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
+  const textPendingRef = useRef<{ point: Point; screenX: number; screenY: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
 
@@ -231,7 +233,9 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     }
 
     if (tool === 'text') {
-      setTextDraft({ point, screenX: event.clientX, screenY: event.clientY, value: '' });
+      // 只记落点，真正挂输入框放到 handleUp：按下就挂的话，同一次 click 的默认
+      // 焦点切换会把输入框 blur 掉，draft 当场被清空，文字工具等于不可用。
+      textPendingRef.current = { point, screenX: event.clientX, screenY: event.clientY };
       return;
     }
 
@@ -304,6 +308,13 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   };
 
   const handleUp = () => {
+    const pending = textPendingRef.current;
+    if (pending) {
+      textPendingRef.current = null;
+      setTextDraft({ ...pending, value: '' });
+      return;
+    }
+
     const move = moveRef.current;
     if (move) {
       moveRef.current = null;
@@ -329,6 +340,23 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     const item = { ...rest, id: nextId() } as Annotation;
     commit([...annotations, item]);
     // 画完自动选中：下一步常常是"挪两下"，不用再点一次描边
+    setSelectedId(item.id);
+  };
+
+  const commitTextDraft = (draft: TextDraft) => {
+    const value = draft.value.trim();
+    setTextDraft(null);
+    if (!value) return;
+    const item: Annotation = {
+      id: nextId(),
+      kind: 'text',
+      color,
+      size: fontSize,
+      pos: draft.point,
+      text: value,
+      lineHeight,
+    };
+    commit([...annotations, item]);
     setSelectedId(item.id);
   };
 
@@ -451,6 +479,8 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
         commitNudge(next, selectedId);
         return;
       }
+      const keyTarget = event.target as HTMLElement | null;
+      if (keyTarget && (keyTarget.tagName === 'INPUT' || keyTarget.tagName === 'TEXTAREA')) return;
       if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
         event.preventDefault();
         const next = annotations.filter((item) => item.id !== selectedId);
@@ -532,29 +562,30 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
               top: Math.min(textDraft.screenY, window.innerHeight - 120),
             }}
           >
-            <input
+            <textarea
               autoFocus
+              rows={2}
               value={textDraft.value}
               placeholder={tt('edTextPlaceholder')}
-              className="w-[280px] border border-[#12B7F5] bg-ink-900 px-2 py-1.5 text-[13px] text-paper outline-none"
+              className="w-[280px] resize-none border border-[#12B7F5] bg-ink-900 px-2 py-1.5 text-[13px] leading-5 text-paper outline-none"
               onChange={(event) => setTextDraft({ ...textDraft, value: event.target.value })}
               onKeyDown={(event) => {
-                if (event.key === 'Escape') setTextDraft(null);
-                if (event.key === 'Enter' && textDraft.value.trim()) {
-                  const item: Annotation = {
-                    id: nextId(),
-                    kind: 'text',
-                    color,
-                    size: fontSize,
-                    pos: textDraft.point,
-                    text: textDraft.value.trim(),
-                  };
-                  commit([...annotations, item]);
-                  setSelectedId(item.id);
+                // 输入框里的按键一律不再往编辑台传：否则方向键去微调标注、
+                // Enter 直接"完成截图"，文字还没落地整张就发出去了。
+                event.stopPropagation();
+                if (event.key === 'Escape') {
+                  event.preventDefault();
                   setTextDraft(null);
+                  return;
+                }
+                // Shift+Enter 换行（QQ 的多行标注），Enter 提交。
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault();
+                  if (textDraft.value.trim()) commitTextDraft(textDraft);
+                  else setTextDraft(null);
                 }
               }}
-              onBlur={() => setTextDraft(null)}
+              onBlur={() => commitTextDraft(textDraft)}
             />
           </div>
         ) : null}
@@ -567,6 +598,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
               weight,
               mosaicBlock,
               fontSize,
+              lineHeight,
               filter,
               count: annotations.length,
               canUndo: index > 0,
@@ -578,6 +610,14 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
               onWeight: setWeight,
               onMosaicBlock: setMosaicBlock,
               onFontSize: setFontSize,
+              onLineHeight: (ratio: number) => {
+                setLineHeight(ratio);
+                // 选中一段文字时直接改它，没选中就只改下一次要写的默认值。
+                const target = annotations.find((item) => item.id === selectedId);
+                if (target && target.kind === 'text') {
+                  commit(annotations.map((item) => (item.id === target.id ? { ...item, lineHeight: ratio } : item)));
+                }
+              },
               onFilter: setFilter,
               onUndo: () => setIndex((prev) => Math.max(0, prev - 1)),
               onRedo: () => setIndex((prev) => Math.min(history.length - 1, prev + 1)),

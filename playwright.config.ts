@@ -11,6 +11,8 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: 'http://127.0.0.1:24118',
+    // 本机没装 playwright 浏览器时指向系统 chromium，CI 里留空走默认
+    launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
     trace: 'retain-on-failure',
     navigationTimeout: 60_000,
   },

@@ -39,6 +39,7 @@ export interface QqToolbarState {
   weight: number;
   mosaicBlock: number;
   fontSize: number;
+  lineHeight: number;
   filter: QqFilterId;
   count: number;
   canUndo: boolean;
@@ -51,6 +52,7 @@ export interface QqToolbarActions {
   onWeight: (weight: number) => void;
   onMosaicBlock: (block: number) => void;
   onFontSize: (size: number) => void;
+  onLineHeight: (ratio: number) => void;
   onFilter: (filter: QqFilterId) => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -160,6 +162,20 @@ export function QqToolbar({ state, actions, busy, allowRecord = true, pinFull = 
                 onClick={() => actions.onFontSize(size)}
               >
                 {size}
+              </button>
+            ))}
+            <span className="mx-1 h-[14px] w-px bg-white/15" />
+            <span className="px-1.5 text-[11px] text-[#98A2AC]">{tt('qqLineHeight')}</span>
+            {[1, 1.28, 1.6].map((ratio) => (
+              <button
+                key={ratio}
+                type="button"
+                className={`h-[24px] min-w-[34px] rounded-[2px] px-1 font-mono text-[11px] ${
+                  Math.abs(state.lineHeight - ratio) < 0.01 ? BTN_ON : 'text-[#C7CDD3] hover:bg-white/10'
+                }`}
+                onClick={() => actions.onLineHeight(ratio)}
+              >
+                {ratio === 1 ? '1.0' : ratio === 1.28 ? '1.28' : '1.6'}
               </button>
             ))}
           </>

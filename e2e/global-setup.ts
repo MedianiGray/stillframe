@@ -5,8 +5,14 @@ import { chromium } from '@playwright/test';
  * 加磁盘冷读 300KB 前端包一起挤（I 盘 + 内存紧）。先开一次浏览器把页面渲染完，
  * 系统缓存热起来后再跑正式用例。
  */
+/**
+ * 本机（Linux 云主机）没有 playwright 自带的浏览器缓存，用系统的 chromium 时
+ * 传 CHROMIUM_PATH；CI 有缓存，留空即走默认。
+ */
+const executablePath = process.env.CHROMIUM_PATH || undefined;
+
 export default async function globalSetup() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath });
   const page = await browser.newPage();
   try {
     await page.goto('http://127.0.0.1:24118/', { waitUntil: 'domcontentloaded', timeout: 120_000 });

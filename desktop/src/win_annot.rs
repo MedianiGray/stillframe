@@ -48,6 +48,9 @@ pub struct RecAnnotation {
     /// 字号，归一化（字号 / 选区宽）。
     #[serde(default)]
     pub size: Option<f32>,
+    /// 行距倍数（字号 × 倍数 = 行步进），前端缺省传 1.28。
+    #[serde(default)]
+    pub line_height: Option<f32>,
 }
 
 /// 激光笔的一个点，只留最近一小段时间，画成渐隐的红点。
@@ -243,7 +246,13 @@ impl Layer {
             }
             "text" => {
                 if let (Some(pos), Some(text)) = (item.pos, item.text.as_deref()) {
-                    self.paint_text(pos, text, color, item.size.unwrap_or(0.014));
+                    self.paint_text(
+                        pos,
+                        text,
+                        color,
+                        item.size.unwrap_or(0.014),
+                        item.line_height.unwrap_or(1.28),
+                    );
                 }
             }
             _ => {}
@@ -254,7 +263,7 @@ impl Layer {
         }
     }
 
-    fn paint_text(&mut self, pos: [f32; 2], text: &str, color: COLORREF, size_norm: f32) {
+    fn paint_text(&mut self, pos: [f32; 2], text: &str, color: COLORREF, size_norm: f32, line_height: f32) {
         let size_px = self.norm_px(size_norm).max(8.0).round() as i32;
         if self.font.is_invalid() || self.font_size != size_px {
             if !self.font.is_invalid() {
@@ -288,7 +297,8 @@ impl Layer {
             SetBkMode(self.dc, TRANSPARENT);
             SetTextColor(self.dc, color);
         }
-        let step = (size_px as f32 * 1.28).round() as i32;
+        let ratio = if (0.9..=3.0).contains(&line_height) { line_height } else { 1.28 };
+        let step = (size_px as f32 * ratio).round() as i32;
         for (index, line) in text.split('\n').enumerate() {
             let wide: Vec<u16> = line.encode_utf16().collect();
             if wide.is_empty() {

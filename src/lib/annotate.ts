@@ -16,6 +16,8 @@ export interface NativeAnnotationPayload {
   text?: string;
   /** 字号 / 选区宽。 */
   size?: number;
+  /** 行距倍数（字号 × 倍数 = 行步进），缺省按 1.28。 */
+  lineHeight?: number;
 }
 
 /** 录屏画布上的标注（与截图编辑器同形，但坐标是选区的物理像素）。 */
@@ -23,7 +25,7 @@ export type RecAnnLike =
   | { kind: 'pen'; color: string; width: number; points: { x: number; y: number }[] }
   | { kind: 'rect' | 'ellipse'; color: string; width: number; a: Point; b: Point }
   | { kind: 'arrow'; color: string; width: number; a: Point; b: Point }
-  | { kind: 'text'; color: string; size: number; pos: Point; text: string };
+  | { kind: 'text'; color: string; size: number; pos: Point; text: string; lineHeight?: number };
 
 /**
  * 画布标注 → 成片标注。用「除以选区宽高」而不是像素绝对值，
@@ -75,6 +77,7 @@ export function toNativeAnnotation(
       atMs,
       pos: n(item.pos),
       text: item.text,
+      lineHeight: item.lineHeight ?? 1.28,
     };
   }
   return {
