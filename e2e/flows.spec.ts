@@ -324,6 +324,7 @@ test('文字标注：Enter 提交不误触完成，Shift+Enter 换行，行距�
   // 选文字工具后在画布上点一下：输入框必须活下来（早先按下就挂、被同一次
   // click 的焦点切换吹掉，文字工具等于点不出字）。
   await page.locator('button[title="文字工具"]').click();
+  await expect(page.locator('button', { hasText: /^1\.28$/ }).first()).toBeVisible();
   await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.4);
   const input = page.locator('textarea').first();
   await expect(input).toBeVisible({ timeout: 10_000 });
@@ -346,4 +347,59 @@ test('文字标注：Enter 提交不误触完成，Shift+Enter 换行，行距�
   expect(wide).not.toBeNull();
   if (!one || !wide) return;
   expect(wide.h).toBeGreaterThan(one.h + 4);
+});
+
+test('双击已有文字进去改内容：只换字，不新增第二条', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await openSample(page, '截图', '捕捉台 · 截图');
+  await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 40_000 });
+
+  const canvas = page.getByTestId('annotation-canvas');
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+
+  const readInkWidth = () =>
+    canvas.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const ctx = c.getContext('2d');
+      if (!ctx) return 0;
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      let minX = c.width;
+      let maxX = -1;
+      for (let y = 0; y < c.height; y += 1) {
+        for (let x = 0; x < c.width; x += 1) {
+          if (data[(y * c.width + x) * 4 + 3] > 10) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+          }
+        }
+      }
+      return maxX < 0 ? 0 : maxX - minX;
+    });
+
+  await page.locator('button[title="文字工具"]').click();
+  // 等选项条切到文字模式（出现"行距"那一组）再点画布，别让点击落在上一轮的 rect 工具上
+  await expect(page.locator('button', { hasText: /^1\.28$/ }).first()).toBeVisible();
+  await page.mouse.click(box.x + box.width * 0.22, box.y + box.height * 0.35);
+  const input = page.locator('textarea').first();
+  await expect(input).toBeVisible({ timeout: 10_000 });
+  await input.fill('这是一行比较长的原始文字');
+  await page.keyboard.press('Enter');
+  await expect(input).toBeHidden({ timeout: 5_000 });
+  const wide = await readInkWidth();
+  expect(wide).toBeGreaterThan(40);
+
+  // 双击同一处进编辑：输入框要带出原文，而不是空框
+  await page.mouse.dblclick(box.x + box.width * 0.22, box.y + box.height * 0.35);
+  const reopened = page.locator('textarea').first();
+  await expect(reopened).toBeVisible({ timeout: 10_000 });
+  await expect(reopened).toHaveValue('这是一行比较长的原始文字');
+
+  await reopened.fill('短');
+  await page.keyboard.press('Enter');
+  await expect(reopened).toBeHidden({ timeout: 5_000 });
+
+  const narrow = await readInkWidth();
+  expect(narrow).toBeLessThan(wide);
 });

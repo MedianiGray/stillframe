@@ -1,6 +1,6 @@
 import { errText } from '../lib/errors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { Annotation, AnnotationKind, Point, Rect } from '../lib/types';
 import { drawAnnotations, rectFromPoints, snapAngle, squareRect } from '../lib/annotate';
 import { annotationBounds, clampAnnotation, hitTest, translateAnnotation } from '../lib/hittest';
@@ -34,6 +34,8 @@ interface TextDraft {
   screenX: number;
   screenY: number;
   value: string;
+  /** 双击已有文字时带上原标注 id，提交走"改"而不是"新加"。 */
+  editingId?: string;
 }
 
 let seq = 0;
@@ -307,6 +309,26 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     }
   };
 
+  /** 双击已有文字：把输入框挂在该文字原位置并带上原文，Enter 提交即改写。 */
+  const handleDoubleClick = (event: ReactMouseEvent<HTMLCanvasElement>) => {
+    const point = toImagePoint(event as unknown as ReactPointerEvent<HTMLCanvasElement>);
+    const hitId = hitTest(viewAnnotations, point, hitTolerance());
+    const target = hitId ? viewAnnotations.find((item) => item.id === hitId) : null;
+    if (!target || target.kind !== 'text') return;
+    setSelectedId(target.id);
+    // 延到下一轮宏任务再挂：dblclick 自己的默认焦点切换在本轮事件末尾执行，
+    // 当场挂出来的输入框会被那一刻的 blur 直接提交掉（和单击时同一个坑）。
+    window.setTimeout(() => {
+      setTextDraft({
+        point: target.pos,
+        screenX: event.clientX,
+        screenY: event.clientY,
+        value: target.text,
+        editingId: target.id,
+      });
+    }, 0);
+  };
+
   const handleUp = () => {
     const pending = textPendingRef.current;
     if (pending) {
@@ -346,6 +368,16 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   const commitTextDraft = (draft: TextDraft) => {
     const value = draft.value.trim();
     setTextDraft(null);
+    if (draft.editingId) {
+      // 双击改写：只换文字，颜色/字号/行距/位置都留原样。
+      // 清空等于删掉这条，和"删字就删框"的直觉一致。
+      const next = value
+        ? annotations.map((item) => (item.id === draft.editingId && item.kind === 'text' ? { ...item, text: value } : item))
+        : annotations.filter((item) => item.id !== draft.editingId);
+      if (next.length !== annotations.length || value) commit(next);
+      if (!value) setSelectedId(null);
+      return;
+    }
     if (!value) return;
     const item: Annotation = {
       id: nextId(),
@@ -537,6 +569,7 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
             className="absolute inset-0 h-full w-full touch-none"
             style={{ cursor: tool === 'text' || tool === 'step' ? 'crosshair' : 'crosshair' }}
             onPointerDown={handleDown}
+            onDoubleClick={handleDoubleClick}
             onPointerMove={handleMove}
             onPointerUp={handleUp}
             onPointerCancel={handleUp}
