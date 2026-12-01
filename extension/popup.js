@@ -27,6 +27,10 @@ const state = {
   /** 选区，单位是原图像素；null 表示整张 */
   rect: null,
   drag: null,
+  /** 长截进行中（此时再点按钮 = 停止） */
+  capturing: false,
+  /** 用户点了停止：当前这屏抓完就收尾，把已抓的部分拼起来 */
+  abort: false,
 };
 
 function hint(text, tone) {
@@ -192,6 +196,27 @@ function restoreScroll(y) {
  * 整页长截：逐屏滚动 → captureVisibleTab → 行签名算重叠 → 一次画成大图。
  * 浏览器只肯给"可视区"截图，整页只能靠这样拼；比界面上喊一句"请在桌面端使用"要实在。
  */
+/**
+ * 抓一帧可见区域。Chrome 对 captureVisibleTab 有每秒 2 次的限额（报错「截得太频繁了」），
+ * 页面地位快时连抓就会撞上：这里既最小间隔 520ms 一帧，撞上再退避重试。
+ */
+let lastGrabAt = 0;
+async function grabFrame(tab) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const gap = Date.now() - lastGrabAt;
+    if (gap < 520) await new Promise((resolve) => setTimeout(resolve, 520 - gap));
+    try {
+      const dataUrl = await grabFrame(tab);
+      lastGrabAt = Date.now();
+      return dataUrl;
+    } catch (err) {
+      if (!/频繁|MAX_CAPTURE|too many/i.test(String(err?.message || err))) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }
+  }
+  throw new Error('抓帧被系统限流，连试三次都没成功，请稍后再点一次');
+}
+
 async function longCapture() {
   const tab = await pickTargetTab();
   if (!tab?.id) {
@@ -199,7 +224,10 @@ async function longCapture() {
     return;
   }
 
-  el.longshot.disabled = true;
+  // 长截一跑就是二十多秒，按钮留着当「停止」用：不然用户只能干等，或者直接关掉窗口
+  state.capturing = true;
+  state.abort = false;
+  el.longshot.textContent = '停止长截';
   el.capture.disabled = true;
   setReady(false);
 
@@ -228,6 +256,10 @@ async function longCapture() {
     const CAPTURE_BUDGET_MS = 35000;
     let stoppedEarly = false;
     for (let i = 0; i < total; i += 1) {
+      if (state.abort) {
+        stoppedEarly = true;
+        break;
+      }
       if (Date.now() - startedAt > CAPTURE_BUDGET_MS) {
         stoppedEarly = true;
         break;
@@ -260,7 +292,8 @@ async function longCapture() {
       const pixels = probe.getContext('2d').getImageData(0, 0, bmp.width, bmp.height);
       shots.push({ width: bmp.width, height: bmp.height, y: actualY, sig: LongShot.rowSignature(pixels), blob });
       bmp.close?.();
-      hint(`正在拼接 · 第 ${i + 1}/${total} 屏`);
+      // 抓帧阶段就说抓帧，别提前喊「拼接」：超长页要跑十几秒，进度得让人信
+      hint(`正在抓取第 ${i + 1}/${total} 屏 · ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
     }
 
     // 吸顶导航每屏都在，先认出它有多高：第二屏起跳掉，结果里只留一条
@@ -298,6 +331,7 @@ async function longCapture() {
       }
     }
 
+    hint(`已抓 ${shots.length}/${total} 屏 · 正在拼接…`);
     const stitch = LongShot.stitchPlan(shots.map((s) => s.height), overlaps, {
       top: tops,
       bottom: fixedBottom,
@@ -308,12 +342,18 @@ async function longCapture() {
     const ctx = out.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, out.width, out.height);
+    let drawn = 0;
     for (const frame of stitch.frames) {
       const shot = shots[frame.index];
       // 一张一张解码、画完就放，峰值内存 = 一张原图而不是全部
       const bmp = await createImageBitmap(shot.blob);
       ctx.drawImage(bmp, 0, frame.srcY, out.width, frame.srcH, 0, frame.destY, out.width, frame.srcH);
       bmp.close?.();
+      drawn += 1;
+      // 三四十屏解码累积也要几秒，这一段同样得看得见动
+      if (drawn % 6 === 0 || drawn === stitch.frames.length) {
+        hint(`正在拼接第 ${drawn}/${stitch.frames.length} 帧 · ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
+      }
     }
 
     const bitmap = await createImageBitmap(out);
@@ -333,12 +373,17 @@ async function longCapture() {
       (fixedBottom > 0 ? ` · 已跳过固定底栏 ${fixedBottom}px` : '');
     const guessNote = guessed ? ` · ${guessed} 处按滚动量推算（那段有动画或懒加载）` : '';
     // 少拼了就要明说：用户拿到一张比页面短的图，却不知道尾巴去哪了，比报错还难受
-    const cutNote =
-      plan.truncated || stoppedEarly
-        ? ` · 页面太长，只拼到第 ${shots.length} 屏（正文尾部没进来）`
-        : '';
+    // 少拼了就要明说，而且说清是哪种少：自己停的、预算用完、还是页面本身太长
+    const cutNote = state.abort
+      ? ` · 已停止，只拼到第 ${shots.length} 屏（后面没抓）`
+      : stoppedEarly
+        ? ` · 35 秒预算用完，只拼到第 ${shots.length} 屏（正文尾部没进来）`
+        : plan.truncated
+          ? ` · 页面太长，只拼到第 ${shots.length} 屏（正文尾部没进来）`
+          : '';
+    const elapsedNote = ` · 用时 ${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
     hint(
-      `整页长截完成：${out.width}×${out.height}${fixedNote}${guessNote}${cutNote}`,
+      `整页长截完成：${out.width}×${out.height}${fixedNote}${guessNote}${cutNote}${elapsedNote}`,
       guessed ? 'warn' : '',
     );
   } catch (err) {
@@ -350,6 +395,9 @@ async function longCapture() {
     } catch {
       /* 页面可能已经关了，忽略 */
     }
+    state.capturing = false;
+    state.abort = false;
+    el.longshot.textContent = '整页长截';
     el.longshot.disabled = false;
     el.capture.disabled = false;
   }
@@ -398,7 +446,14 @@ el.reset.addEventListener('click', () => {
 });
 
 el.capture.addEventListener('click', capture);
-el.longshot.addEventListener('click', longCapture);
+el.longshot.addEventListener('click', () => {
+  if (state.capturing) {
+    state.abort = true;
+    hint('正在收尾：这一屏抓完就停，把已抓的部分拼起来', 'warn');
+    return;
+  }
+  longCapture();
+});
 
 el.copy.addEventListener('click', async () => {
   try {

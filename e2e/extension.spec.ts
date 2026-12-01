@@ -20,7 +20,10 @@ const CHROMIUM = process.env.CHROMIUM_PATH || (existsSync(chromium.executablePat
  * 注意：真机上扩展靠 activeTab 拿权限（点图标那一刻授权），测试里没有这个手势，
  * 所以把副本 manifest 换成 host_permissions——测的是抓帧与拼接逻辑，不是授权路径。
  */
-async function runCapture(html: string, options: { deviceScaleFactor?: number } = {}) {
+async function runCapture(
+  html: string,
+  options: { deviceScaleFactor?: number; stopAfterMs?: number } = {},
+) {
   const work = await mkdtemp(join(tmpdir(), 'stillframe-ext-'));
   const extCopy = join(work, 'extension');
   await cp(EXT_DIR, extCopy, { recursive: true });
@@ -65,6 +68,15 @@ async function runCapture(html: string, options: { deviceScaleFactor?: number } 
     expect(popup).toBeTruthy();
 
     await popup!.evaluate(() => document.getElementById('longshot')!.click());
+    // 抓帧阶段要能看见「第 N/M 屏」；点停止后要收尾成一张图，而不是当没发生
+    let midHint = '';
+    let labelDuring = '';
+    if (options.stopAfterMs) {
+      await popup!.waitForTimeout(options.stopAfterMs);
+      midHint = await popup!.evaluate(() => document.getElementById('hint')!.textContent ?? '');
+      labelDuring = await popup!.evaluate(() => document.getElementById('longshot')!.textContent ?? '');
+      await popup!.evaluate(() => document.getElementById('longshot')!.click());
+    }
     await expect
       .poll(async () => popup!.evaluate(() => document.getElementById('hint')!.textContent ?? ''), { timeout: 60_000 })
       .toContain('完成');
@@ -97,7 +109,7 @@ async function runCapture(html: string, options: { deviceScaleFactor?: number } 
     // 抓完后页面要滚回原位，不能把用户丢在页面底部
     await expect.poll(() => target.evaluate(() => window.scrollY)).toBe(0);
 
-    return { ...result, docH };
+    return { ...result, docH, midHint, labelDuring };
   } finally {
     await ctx.close();
   }
@@ -273,5 +285,24 @@ test.describe('浏览器扩展整页长截', () => {
 
     // 每一块红图 120px 高、共 30 块 → 红行应接近 3600；缺图的屏会留下大片白，数字明显偏低
     expect(redRows).toBeGreaterThan(3000);
+  });
+
+  test('超长页跑到一半按「停止」：留下已抓的部分并说清', async () => {
+    // 长截一跑二十多秒，用户等不及时得能叫停：按钮此时是「停止长截」，
+    // 点一次就收尾，拼出来的是已经抓到的那几屏，结果里写明「已停止」。
+    const paragraphs = Array.from(
+      { length: 400 },
+      (_, i) => `<p style="margin:0;padding:14px 0;font:16px/1.5 sans-serif">第 ${i + 1} 段：超长页面的正文。</p>`,
+    ).join('');
+    const { hint, h, docH, midHint, labelDuring } = await runCapture(
+      `<!doctype html><meta charset="utf-8"><body style="margin:0">${paragraphs}</body>`,
+      { stopAfterMs: 2500 },
+    );
+
+    expect(labelDuring).toContain('停止');
+    expect(midHint).toMatch(/正在抓取第 \d+\/\d+ 屏|已抓 \d+\/\d+ 屏/);
+    expect(hint).toContain('已停止');
+    expect(h).toBeLessThan(docH); // 确实只拼了一部分
+    expect(h).toBeGreaterThan(700 * 2); // 但拼出的是真的多屏，不是一张空图
   });
 });
