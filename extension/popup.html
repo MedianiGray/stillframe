@@ -13,8 +13,8 @@
 
   <main id="stage" class="stage empty">
     <div class="placeholder" id="placeholder">
-      <p>截当前标签页的可视区</p>
-      <p class="mini">也可以在截下来的图上拖框，只留框里那块。</p>
+      <p>截当前标签页的可视区，或整页</p>
+      <p class="mini">「整页长截」会自动往下滚、逐屏拼接，长网页一次成型；截下来的图也能拖框只留一块。</p>
     </div>
     <div class="canvas-wrap" id="canvasWrap" hidden>
       <canvas id="canvas"></canvas>
@@ -24,6 +24,7 @@
 
   <section class="actions">
     <button id="capture" class="primary">截当前页</button>
+    <button id="longshot">整页长截</button>
     <button id="copy" disabled>复制图片</button>
     <button id="download" disabled>存 PNG</button>
     <button id="open" disabled>送编辑台</button>
@@ -41,6 +42,7 @@
     <p class="mini" id="tip">送编辑台会先把图放进剪贴板，到页面里按 Ctrl+V 就进来了。</p>
   </section>
 
+  <script src="longshot.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

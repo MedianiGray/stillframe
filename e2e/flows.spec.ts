@@ -605,3 +605,27 @@ test('取字：深色界面截图先反色，能读出界面标签', async ({ pa
   await expect(output).toBeVisible({ timeout: 30_000 });
   await expect(output).toHaveValue(/LOCAL LIBRARY/, { timeout: 120_000 });
 });
+
+test('长图：导入多屏（网页端不装扩展也能拼）', async ({ page }) => {
+  // 先用同一张长页截出三屏有重叠的画面，当作"用户自己按顺序截的图"
+  const tall = '<body style="margin:0;font:16px/46px sans-serif">' +
+    Array.from({ length: 40 }, (_, i) => `<div>第 ${i + 1} 行：这段文字用来撑出一张长页。</div>`).join('') +
+    '</body>';
+  await page.setViewportSize({ width: 900, height: 700 });
+  const shots: { name: string; mimeType: string; buffer: Buffer }[] = [];
+  for (const [i, y] of [0, 525, 1050].entries()) {
+    await page.goto(`data:text/html;charset=utf-8,${encodeURIComponent(tall)}`);
+    await page.evaluate((yy) => window.scrollTo(0, yy), y);
+    await page.waitForTimeout(120);
+    shots.push({ name: `screen-${i + 1}.png`, mimeType: 'image/png', buffer: await page.screenshot() });
+  }
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '长图', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '捕捉台 · 长图' })).toBeVisible();
+  await page.getByTestId('import-multi-input').setInputFiles(shots);
+
+  // 拼完直接进标注台，尺寸里能看出三屏被合掉两段重叠（900×700 三张、各重叠 175）
+  await expect(page.getByText('已拼接 3 屏')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('900 × 1750')).toBeVisible({ timeout: 30_000 });
+});

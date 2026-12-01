@@ -12,6 +12,7 @@ const el = {
   canvas: $('canvas'),
   sel: $('sel'),
   capture: $('capture'),
+  longshot: $('longshot'),
   copy: $('copy'),
   download: $('download'),
   open: $('open'),
@@ -117,11 +118,24 @@ function explainCaptureError(err) {
   return msg;
 }
 
+/**
+ * 找要截的那个标签页：优先普通窗口里的活动页。
+ * 直接 query({currentWindow:true}) 在 popup 自己也是窗口时会命中 popup 本身，
+ * 抓出来是一片白；按 windowType:'normal' 过滤能跳过这种自指。
+ */
+async function pickTargetTab() {
+  const normal = await chrome.tabs.query({ active: true, windowType: 'normal' });
+  if (normal.length) return normal[0];
+  const [last] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return last ?? null;
+}
+
 async function capture() {
   el.capture.disabled = true;
   hint('正在截取…');
   try {
-    const dataUrl = await chrome.tabs.captureVisibleTab(null, { format: 'png' });
+    const target = await pickTargetTab();
+    const dataUrl = await chrome.tabs.captureVisibleTab(target?.windowId ?? null, { format: 'png' });
     const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
     state.bitmap?.close?.();
     state.bitmap = bmp;
@@ -135,6 +149,128 @@ async function capture() {
     hint(`截取失败：${explainCaptureError(err)}`, 'error');
     setReady(false);
   } finally {
+    el.capture.disabled = false;
+  }
+}
+
+/** 页面里滚到指定位置。等待放在 popup 侧，别把异步塞进 executeScript——那边的 promise 不保证被等。 */
+function scrollToPosition(y) {
+  window.scrollTo(0, y);
+  return { y: window.scrollY };
+}
+
+/** 读页面量：文档高度、可视高度、当前滚动位置、横向是否要处理。 */
+function readPageMetrics() {
+  const doc = document.scrollingElement || document.documentElement;
+  return {
+    docH: Math.max(doc.scrollHeight, doc.clientHeight),
+    viewH: window.innerHeight,
+    scrollY: window.scrollY,
+    dpr: window.devicePixelRatio || 1,
+  };
+}
+
+function restoreScroll(y) {
+  window.scrollTo(0, y);
+}
+
+/**
+ * 整页长截：逐屏滚动 → captureVisibleTab → 行签名算重叠 → 一次画成大图。
+ * 浏览器只肯给"可视区"截图，整页只能靠这样拼；比界面上喊一句"请在桌面端使用"要实在。
+ */
+async function longCapture() {
+  const tab = await pickTargetTab();
+  if (!tab?.id) {
+    hint('拿不到当前标签页，稍后再试', 'error');
+    return;
+  }
+
+  el.longshot.disabled = true;
+  el.capture.disabled = true;
+  setReady(false);
+
+  let originY = 0;
+  try {
+    const info = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readPageMetrics });
+    const metrics = info?.[0]?.result;
+    if (!metrics || !metrics.viewH) throw new Error('页面没有返回尺寸，可能不允许注入脚本');
+
+    originY = metrics.scrollY || 0;
+    const plan = LongShot.planScroll(metrics.docH, metrics.viewH, { maxShots: 24 });
+    const total = plan.positions.length;
+    if (total < 2) {
+      // 一屏就装下了，直接按普通截图走
+      await capture();
+      hint('这页不到一屏，已按普通截图处理');
+      return;
+    }
+    if (plan.truncated) hint(`页面太长，只拼前 ${total} 屏`, 'warn');
+
+    const shots = [];
+    for (let i = 0; i < total; i += 1) {
+      const y = plan.positions[i];
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrollToPosition, args: [y] });
+      // 等页面把这一屏真正画出来：两帧 + 一点余量，滚动惯性也算在里面
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId ?? null, { format: 'png' });
+      const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
+
+      // 行签名只留 96 列，几十屏也就几 MB；原图先攒成 blob，最后一次性解码作画
+      const probe = document.createElement('canvas');
+      probe.width = bmp.width;
+      probe.height = bmp.height;
+      probe.getContext('2d').drawImage(bmp, 0, 0);
+      const pixels = probe.getContext('2d').getImageData(0, 0, bmp.width, bmp.height);
+      shots.push({ bmp, sig: LongShot.rowSignature(pixels), blob: await canvasBlob(probe) });
+      hint(`正在拼接 · 第 ${i + 1}/${total} 屏`);
+    }
+
+    // 逐对算重叠：滚动步长 3/4 屏，重叠应当在 1/4 屏上下
+    const overlaps = [];
+    const viewPx = shots[0].bmp.height;
+    for (let i = 1; i < shots.length; i += 1) {
+      const found = LongShot.findOverlapSignatures(shots[i - 1].sig, shots[i].sig, {
+        hint: Math.round(viewPx * 0.25),
+        radius: Math.round(viewPx * 0.14),
+        threshold: 20,
+      });
+      overlaps.push(found.accepted ? found.overlap : 0);
+    }
+
+    const stitch = LongShot.stitchPlan(shots.map((s) => s.bmp.height), overlaps);
+    const out = document.createElement('canvas');
+    out.width = shots[0].bmp.width;
+    out.height = stitch.height;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, out.width, out.height);
+    for (const frame of stitch.frames) {
+      const shot = shots[frame.index];
+      ctx.drawImage(shot.bmp, 0, frame.srcY, out.width, frame.srcH, 0, frame.destY, out.width, frame.srcH);
+    }
+
+    const bitmap = await createImageBitmap(out);
+    state.bitmap?.close?.();
+    state.bitmap = bitmap;
+    state.rect = null;
+    draw();
+    updateSelBox();
+    setReady(true);
+    const missed = overlaps.filter((o) => o === 0).length;
+    hint(
+      `整页长截完成：${out.width}×${out.height}${missed ? ` · ${missed} 处没找到重叠，已按无缝拼接` : ''}`,
+      missed ? 'warn' : '',
+    );
+  } catch (err) {
+    hint(`整页长截失败：${explainCaptureError(err)}`, 'error');
+  } finally {
+    // 无论成败都把页面滚回进来时的位置
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: restoreScroll, args: [originY] });
+    } catch {
+      /* 页面可能已经关了，忽略 */
+    }
+    el.longshot.disabled = false;
     el.capture.disabled = false;
   }
 }
@@ -182,6 +318,7 @@ el.reset.addEventListener('click', () => {
 });
 
 el.capture.addEventListener('click', capture);
+el.longshot.addEventListener('click', longCapture);
 
 el.copy.addEventListener('click', async () => {
   try {

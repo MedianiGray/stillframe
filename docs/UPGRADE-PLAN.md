@@ -480,6 +480,34 @@
 **验收**：装包后 `ffmpeg_status.path` 指向 `<安装目录>\binaries/ffmpeg.exe`（实测 `I:\Temp\sf-install-test\binaries/ffmpeg.exe`，`ffmpeg version 9.1-essentials_build-www.gyan.dev`），11/11 自检通过；再用这份二进制单独编一段 2 秒 960×540 的 libx264 测试片（385,725 B，可解码）确认编码器齐备。整段录屏在本机受「预检发现整屏纯色（锁屏/远程会话断开）」拦住，面板如实报出该原因，属于环境未就绪，不是编码链问题。
 
 
+### 5.16 网页端整页长截：扩展逐屏抓帧 + 导入多屏拼接（G1 收口，已落地）
+
+**问题（用户原话）**：「不好用不会用，网页能不能自动长截图」。此前网页端长图只有两条路——共享屏幕后手动滚一屏点一次「追加」，或按桌面壳注入滚轮；用户两样都用不上，等于网页端没有整页长截。
+
+**判断**：网页里不能替别人的标签页滚屏（浏览器安全模型），但**扩展可以**：`scripting.executeScript` 滚动 + `tabs.captureVisibleTab` 逐屏抓帧，这是浏览器允许的组合。所以整页长截落在扩展侧，不硬塞进网页端。
+
+**落地内容**
+
+1. `extension/longshot.js`——纯计算、零依赖、可单测：`planScroll`（3/4 屏步进、末帧贴底、`maxShots` 截断）、`rowSignature`（每行压 96 列亮度 + 行内标准差）、`findOverlapSignatures`（吃预先行签名省内存）、`findOverlap`（吃 ImageData 的便捷版）、`stitchPlan`（扣重叠算落点与总高）。
+2. `extension/popup.js`——`longCapture()`：量页面尺寸 → 逐屏滚 + 等 260ms + 抓帧 → 当场压签名、原图攒 blob → 逐对量重叠 → 一次画成大图 → 落回预览区（框选/复制/存图/送编辑台全部照旧）；一屏装得下直接按普通截图走；抓完把页面滚回**进来时**的位置。
+3. `extension/manifest.json`——权限加 `scripting`（仍是 `activeTab`，不申请全站数据权限）；版本 0.2.0；popup 加「整页长截」按钮。
+4. 网页端 `ScrollPanel`——① 网页宿主里不再只弹一句 `scrollNeedShell`，改成常驻提示条：给出「装扩展一键整页」和「自己截几屏后导入」两条可立刻走的路；② 新增「导入多屏」：选多张按顺序截的图，按文件名自然序（`numeric: true`，避免 10 排到 2 前）逐个用 `stitchVertical` 自动量重叠拼接，任何一对判不出重叠就停下并指出是第几张。
+
+**两个真 bug（实测抓出来的，均已修）**
+
+- **重叠搜索必须 1 像素精度**：原先按 2 像素步进，真位差 1 像素就能把平均绝对差从 0 抬到 21.9，正好被阈值 20 判死 → 五对帧四对「没找到重叠」，拼出来每屏一段重复（900×3768，正确是 900×3068）。改为「粗扫（`radius/24` 步进）+ 最优点附近 1 像素精修」后，同一次抓帧得到 900×3068，与文档高度分毫不差，重叠判定零丢失。
+- **等待不能塞进 `executeScript`**：往页面传一个返回 Promise 的函数，Chrome 不保证等它，抓到的还是滚之前那一屏。改成页面里只 `scrollTo`、定时器留在 popup 侧。
+- 附带修掉：抓完「滚回原位」原先读的是**当前**（已在底部）的 `scrollY`，等于没恢复；改为进来时就记下 `originY`，`finally` 里恢复。
+- 附带修掉：popup 里 `tabs.query({active:true,currentWindow:true})` 在 popup 自己也是一个窗口时会命中自己，抓出一张白图；改为 `windowType:'normal'` 优先、`lastFocusedWindow` 兜底。
+
+**验收（可复跑）**
+
+- 单测：`tests/longshot.test.ts` 7 条（原有 5 条 + 奇数错位精修 + 签名复用与直接吃图结果一致），全套 **114 条**通过。
+- 端到端：`e2e/extension.spec.ts`——真 Chromium 持久化上下文加载解压扩展，3000px 长页从 popup 走完整链路，断言 ① 结果含「完成」且不含「没找到重叠」；② 画布高度与 `document.scrollingElement.scrollHeight` 相差 ≤2px；③ 抓完 `scrollY` 回到 0。测试里把 manifest 副本换成 `host_permissions`（程序化打开 popup 拿不到 `activeTab` 授权），测的是抓帧与拼接逻辑，不是授权路径；真机上仍是点图标 → `activeTab`。
+- 实物核对：拼出的 900×3068 长图按上/中/下三段抽样，第 11–24 段、第 47–59 段顺序连贯、无重复带。
+
+**边界（写进扩展 README，不假装能做）**：吸顶导航每屏都在，拼完交界处各留一条；滚太快时懒加载图片可能缺一段；超长页 24 屏截断。
+
 ## 6 质量与验收
 
 ### 6.1 单元测试

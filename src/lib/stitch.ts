@@ -149,3 +149,26 @@ export function stitchHorizontal(
   const result = stitchVertical(a, b, options);
   return { canvas: rotate90(result.canvas, true), overlap: result.overlap, confidence: result.confidence };
 }
+
+/**
+ * 一串帧按顺序接成一张：每接一次都自动量重叠，任何一对判不出重叠就停在那一对。
+ * 网页里没法替别人的页面滚屏，用户自己截的几屏只能这样合——所以这条要和扩展的
+ * 逐屏抓帧共用同一套算法，别再各写一份。
+ */
+export function stitchSequence(
+  canvases: HTMLCanvasElement[],
+  options: { autoDetect?: boolean } = {},
+): { canvas: HTMLCanvasElement | null; overlaps: number[]; failedAt: number } {
+  if (canvases.length === 0) return { canvas: null, overlaps: [], failedAt: 0 };
+  let merged = canvases[0];
+  const overlaps: number[] = [];
+  for (let i = 1; i < canvases.length; i += 1) {
+    const stitched = stitchVertical(merged, canvases[i], { autoDetect: options.autoDetect !== false });
+    if (options.autoDetect !== false && stitched.overlap === 0) {
+      return { canvas: null, overlaps, failedAt: i + 1 };
+    }
+    overlaps.push(stitched.overlap);
+    merged = stitched.canvas;
+  }
+  return { canvas: merged, overlaps, failedAt: 0 };
+}

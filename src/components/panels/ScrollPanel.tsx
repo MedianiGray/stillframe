@@ -5,6 +5,8 @@ import {
   ArrowRightLeft,
   Check,
   Copy,
+  Images,
+  Info,
   Layers,
   Pencil,
   Plus,
@@ -16,7 +18,7 @@ import {
 import type { Rect } from '../../lib/types';
 import type { ScreenSession } from '../../lib/capture';
 import { grabRegion } from '../../lib/capture';
-import { stitchHorizontal, stitchVertical } from '../../lib/stitch';
+import { stitchHorizontal, stitchSequence, stitchVertical } from '../../lib/stitch';
 import {
   isFlatFrame,
   judgeScroll,
@@ -26,7 +28,7 @@ import {
   type ScrollSample,
 } from '../../lib/autoscroll';
 import { hostKind, nativeCaptureRegion, nativeCaptureScreen, nativeGhostSelf, nativeHideSelf, nativeScroll, nativeSelfRect, nativeShowSelf, nativeWindowAt } from '../../lib/desktop';
-import { canvasToBlob, copyBlobToClipboard, downloadBlob, timestampName } from '../../lib/image';
+import { canvasFromFile, canvasToBlob, copyBlobToClipboard, downloadBlob, timestampName } from '../../lib/image';
 import { useQqText, useT } from '../../lib/i18n';
 import { useToast } from '../Toasts';
 
@@ -70,6 +72,7 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
   const [showManual, setShowManual] = useState(false);
   const [busy, setBusy] = useState(false);
   const holderRef = useRef<HTMLDivElement | null>(null);
+  const importRef = useRef<HTMLInputElement | null>(null);
   const resultRef = useRef(seed);
   const runningRef = useRef(false);
 
@@ -95,6 +98,39 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
     setResult(canvas);
     setFrames((n) => n + 1);
     setLastOverlap(overlap);
+  };
+
+  /**
+   * 导入多屏：把用户自己按顺序截的几屏（浏览器里没法自动滚，只能这样）自动接成一张。
+   * 排序按文件名里的数字，不然 10 会排到 2 前面，接出来就断了。
+   */
+  const importScreens = async (files: FileList | null) => {
+    if (!files || files.length < 2) {
+      toast(tt('scrollImportTip'), 'warn');
+      return;
+    }
+    setBusy(true);
+    try {
+      const list = Array.from(files).sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+      );
+      const pieces = await Promise.all(list.map((file) => canvasFromFile(file)));
+      const merged = stitchSequence(pieces);
+      if (!merged.canvas) {
+        toast(tt('scrollImportFail', { n: merged.failedAt }), 'warn');
+        return;
+      }
+      resultRef.current = merged.canvas;
+      setResult(merged.canvas);
+      setFrames(list.length);
+      const lastOverlapPx = merged.overlaps[merged.overlaps.length - 1] ?? 0;
+      setLastOverlap(lastOverlapPx);
+      toast(tt('scrollImportDone', { n: list.length, px: lastOverlapPx }), 'ok');
+    } catch (error) {
+      toast(errText(error, tt('scrollImportFail', { n: 1 })), 'warn');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const append = () => {
@@ -378,7 +414,27 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
         </div>
       </div>
 
-      {/* QQ 长截图工具栏：方向选择 / 自动滚动 / 编辑 / 转发 / 保存 / 退出 / 完成 */}
+      {/* 网页宿主里没有滚轮注入能力，别只弹一句"去桌面端"就完事：给出能立刻用上的两条路 */}
+      {hostKind() !== 'tauri' ? (
+        <div className="pointer-events-none absolute bottom-[74px] left-1/2 w-[min(620px,92vw)] -translate-x-1/2">
+          <div className="pointer-events-auto flex items-start gap-2 rounded-[3px] bg-[#1F2226]/95 px-2.5 py-2 text-[11px] leading-relaxed text-[#98A2AC] ring-1 ring-white/10">
+            <Info size={13} strokeWidth={1.8} className="mt-[1px] shrink-0 text-[#5FD3FF]" />
+            <span>
+              {tt('scrollWebHint')}{' '}
+              <a
+                href="https://github.com/MedianiGray/stillframe/tree/master/extension"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#5FD3FF] underline decoration-dotted underline-offset-2"
+              >
+                {tt('scrollImport')}
+              </a>
+            </span>
+          </div>
+        </div>
+      ) : null}
+
+      {/* QQ 长截图工具栏：方向选择 / 追加 / 自动滚动 / 手动重叠 / 导入多屏 / 编辑 / 转发 / 保存 / 退出 / 完成 */}
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
         <div className="flex items-center gap-0.5 rounded-[3px] bg-[#1F2226]/95 px-1.5 py-1 shadow-[0_6px_22px_rgba(0,0,0,0.45)] ring-1 ring-white/10">
           <button
@@ -404,6 +460,25 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
           <button type="button" title={tt('scrollManualOverlap')} className={BTN} onClick={() => setShowManual((v) => !v)}>
             <RotateCcw size={16} strokeWidth={1.7} />
           </button>
+          <button
+            type="button"
+            title={tt('scrollImportTip')}
+            className={`${BTN} bg-white/5`}
+            disabled={busy}
+            data-testid="scroll-import"
+            onClick={() => importRef.current?.click()}
+          >
+            <Images size={16} strokeWidth={1.7} />
+          </button>
+          <input
+            ref={importRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            data-testid="scroll-import-input"
+            onChange={(event) => void importScreens(event.target.files)}
+          />
 
           <span className="mx-1 h-[16px] w-px bg-white/15" />
 

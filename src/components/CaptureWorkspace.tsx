@@ -1,10 +1,11 @@
 import { errText } from '../lib/errors';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Crop, ImagePlus, Languages, ScanText, ScrollText, ShieldAlert, Timer, Video } from 'lucide-react';
+import { ArrowRight, Crop, ImagePlus, Images, Languages, ScanText, ScrollText, ShieldAlert, Timer, Video } from 'lucide-react';
 import type { Rect, ToolMode } from '../lib/types';
 import type { Settings } from '../lib/settings';
 import { canvasFromFile, cropCanvas } from '../lib/image';
 import { grabFrame, openNativeSession, openScreenSession, type ScreenSession } from '../lib/capture';
+import { stitchSequence } from '../lib/stitch';
 import {
   hostKind,
   isDesktop,
@@ -83,6 +84,7 @@ export function CaptureWorkspace({
   const stateRef = useRef(state);
   stateRef.current = state;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const multiInputRef = useRef<HTMLInputElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
   const stopSession = useCallback(() => {
@@ -196,6 +198,38 @@ export function CaptureWorkspace({
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   }, [mode]);
+
+  /**
+   * 导入多屏：长图模式专用。网页里没法替别人的页面滚屏，用户自己按顺序截的几屏
+   * 走这条直接合成一张，再进标注台——不用先授权共享屏幕，也不依赖桌面壳。
+   */
+  const importMulti = useCallback(async (files: FileList | null) => {
+    const list = Array.from(files ?? []);
+    if (list.length < 2) return;
+    setLoading(true);
+    try {
+      const ordered = list.sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+      );
+      const pieces = await Promise.all(ordered.map((file) => canvasFromFile(file)));
+      const merged = stitchSequence(pieces);
+      if (!merged.canvas) {
+        toast(tt('scrollImportFail', { n: merged.failedAt }), 'warn');
+        return;
+      }
+      toast(tt('scrollImportDone', { n: ordered.length, px: merged.overlaps[merged.overlaps.length - 1] ?? 0 }), 'ok');
+      setState({
+        kind: 'edit',
+        image: merged.canvas,
+        rect: { x: 0, y: 0, w: merged.canvas.width, h: merged.canvas.height },
+      });
+    } catch (error) {
+      toast(errText(error, tt('cwBadImage')), 'warn');
+    } finally {
+      setLoading(false);
+      if (multiInputRef.current) multiInputRef.current.value = '';
+    }
+  }, [toast, tt]);
 
   /**
    * 接住 Ctrl+V：浏览器插件、系统截图工具、聊天窗口复制出来的图都能直接落进来。
@@ -522,6 +556,15 @@ export function CaptureWorkspace({
               if (file) void openLocalImage(file);
             }}
           />
+          <input
+            ref={multiInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            data-testid="import-multi-input"
+            onChange={(event) => void importMulti(event.target.files)}
+          />
           <div className="flex items-start gap-4">
             <div className="relative flex h-14 w-14 shrink-0 items-center justify-center border border-amber/40 bg-amber/10">
               <span className="frame-corner -left-px -top-px border-l-2 border-t-2" />
@@ -563,6 +606,19 @@ export function CaptureWorkspace({
               <ImagePlus size={15} />
               {tt('cwOpenImage')}
             </button>
+            {mode === 'scroll' ? (
+              <button
+                type="button"
+                className="btn !px-3 !py-2.5 text-[13px]"
+                disabled={loading}
+                data-testid="import-multi"
+                title={tt('scrollImportTip')}
+                onClick={() => multiInputRef.current?.click()}
+              >
+                <Images size={15} />
+                {tt('scrollImport')}
+              </button>
+            ) : null}
             {mode === 'snap' || mode === 'ocr' || mode === 'translate' ? (
               <div className="flex items-center gap-1.5">
                 <Timer size={13} className="text-muted" />
@@ -591,6 +647,11 @@ export function CaptureWorkspace({
                   : tt('capNoteDesktop')}
             </span>
           </div>
+          {mode === 'scroll' && host !== 'tauri' ? (
+            <p className="mt-3 max-w-[640px] border-l-2 border-amber/50 bg-ink-850/60 px-3 py-2 text-[12px] leading-6 text-paper/70">
+              {tt('scrollWebHint')}
+            </p>
+          ) : null}
           <p className="mt-2 font-mono text-[10px] tracking-wider text-muted">
             {host === 'tauri' ? tt('hotkeyTip') : ''}
           </p>

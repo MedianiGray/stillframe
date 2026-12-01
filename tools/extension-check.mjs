@@ -38,7 +38,7 @@ if (manifest.manifest_version !== 3) bad('不是 MV3', String(manifest.manifest_
 else ok(`MV3 · ${manifest.name} · v${manifest.version}`);
 
 const perms = new Set(manifest.permissions ?? []);
-for (const p of ['activeTab', 'storage', 'clipboardWrite']) {
+for (const p of ['activeTab', 'scripting', 'storage', 'clipboardWrite']) {
   if (!perms.has(p)) bad(`缺权限 ${p}`, 'popup 的截取/记忆地址/写剪贴板都会失败');
 }
 if (failures.length === 0) ok(`权限齐：${[...perms].join(', ')}`);
@@ -97,6 +97,8 @@ let context;
 try {
   context = await chromium.launchPersistentContext(profile, {
     headless: false,
+    // 本机没装 playwright 自带浏览器时指向系统 chromium，和 E2E 用同一个开关
+    executablePath: process.env.CHROMIUM_PATH || undefined,
     args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`],
   });
 

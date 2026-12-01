@@ -50,7 +50,7 @@
 | 窗口截图 | 从真实窗口列表里挑一个，整窗抓进来（含被遮挡部分），再进标注 / 取字 / 翻译 |
 | 打开本地图片 | 待机页「打开图片」或直接把图拖进窗口：按当前模式进标注台 / 取字 / 译屏，不需要屏幕授权，已有的 PNG/JPEG 也能走完整条链路 |
 | 粘贴接图 | 在页面里直接 `Ctrl+V`，剪贴板里的图（QQ / 微信截图、浏览器插件、聊天窗口复制的图）按当前模式落进标注台 / 取字 / 译屏；剪贴板是文字时不抢文本框的粘贴 |
-| 浏览器插件 | `extension/` 是一个无需构建的 MV3 插件：点图标截当前标签页可视区 → 图上拖框只留一块 → 复制 / 存 PNG / 送进编辑台（先写剪贴板，到页面 `Ctrl+V` 即接上） |
+| 浏览器插件 | `extension/` 是一个无需构建的 MV3 插件：截当前标签页可视区，或一键**整页长截**（逐屏滚动抓帧、按行签名量重叠、一次拼成整页）→ 图上拖框只留一块 → 复制 / 存 PNG / 送进编辑台（先写剪贴板，到页面 `Ctrl+V` 即接上） |
 | 内网部署 | `deploy/` 提供 Docker Compose + 预热脚本，把网页版、识别引擎与语言包整体放到实训室内网，无需外网 |
 
 ## 三端能力矩阵
@@ -125,8 +125,9 @@ Android 壳用 `WebView` 加载 `assets/www/index.html` 并注入 `AndroidBridge
 1. 打开 `chrome://extensions`（Edge 是 `edge://extensions`），开启右上角「开发者模式」；
 2. 点「加载已解压的扩展程序」，选仓库里的 `extension/` 文件夹；
 3. 工具栏点「定格」图标：自动截当前标签页可视区，在预览图上拖框只留一块，然后复制、存 PNG，或「送编辑台」（先写剪贴板，再打开网页版，在页面里 `Ctrl+V` 就接进来了）。
+4. 「整页长截」：一屏装不下的网页按 3/4 屏往下滚、逐屏抓帧，量出相邻两屏的重叠像素后一次拼成整页；抓完会把页面滚回你原来的位置。超长页最多 24 屏并明确告知截断。
 
-为什么不做「全页长截图」：插件只能 `captureVisibleTab` 截可视区，滚动拼接碰上吸顶导航和懒加载会错位，成功率不如桌面端的自动滚动，这条留在桌面壳里做。细节见 `extension/README.md`。
+网页端本身装不了扩展时，还有第二条路：自己按顺序截几屏，在长图面板点「导入多屏」，按文件名的自然序接起来，重叠量同样自动量——两条路都不需要桌面壳。吸顶导航会重复、懒加载会缺图这两点属纯拼接的固有现象，`extension/README.md` 的「边界」里写清了。
 
 > **构建状态说明**：网页端 `tsc --noEmit` 零错误、`npm run build` 通过；`desktop/` 已在 Windows 上用 Rust 1.100 + MSVC 编译并真机验收（截图、窗口截图、取字、延时、快捷浮窗、1080p 60 秒录屏、带麦克风录制、系统声、录屏标注进成片）；自动滚动代码完成但 20 屏样本未跑够；录制管线编码侧在 Linux 真跑（90 帧合成画面 → h264 MP4，时长 3.000s、帧数 90 与输入吻合），Windows 真机 1080p×60 秒三轮 27.9–29.0fps、丢帧均 <1%、成片时长为整秒；带麦克风 1080p×30 秒成片 29.933 秒、音画差 66ms；系统声（WASAPI 环回）720p×20 秒成片音轨 19.816 秒、`mean_volume -5.0 dB`，麦克风+系统声两路同时 15 秒成片 15.000 秒、单条 AAC；录屏标注 1280×720×12 秒 5 条标注逐条按时出现、丢帧 0、每帧额外开销约 1.5ms；`android/` 在 CI 的独立 job 里真跑 `gradle assembleDebug`（失败即红，APK 作为工件上传）。此前那个 job 挂着 `continue-on-error`，失败也被记成 success，摘掉后立刻暴露 4 个 Kotlin 编译错误（`CaptureService` 的 `RESULT_OK` 与 `PinOverlay` 的 `requestOverlayPermission`），已修，run `46214752132` 真绿、`app-debug.apk` 13.4 MB；桌面 `cargo check` 在 CI 上同为硬判据（Linux 无 dshow，麦克风两函数补了 `#[cfg(not(windows))]` 空实现），真机行为仍未验（本机无 JDK/SDK 也无设备）。
 
@@ -156,6 +157,7 @@ node tools\shell-shots.mjs --out=./shots --only=snap,set,ocr,record,quick,pin  #
 # 5) 不需要编译器/不依赖桌面的三支
 node tools\extension-check.mjs       # 扩展：静态查 manifest 与图标尺寸，再用 Chromium 真装一次打开 popup
 node tools\extension-flow-check.mjs  # 扩展端到端：截真页面→框选→剪贴板/下载/送编辑台→编辑台 Ctrl+V（要先起 24118）
+npx playwright test e2e/extension.spec.ts  # 扩展整页长截：3000px 长页滚屏抓帧→量重叠→拼成整页（需 CHROMIUM_PATH）
 node tools\android-precheck.mjs      # 安卓壳：桥接方法对账、assets 与 dist 同批、Manifest 与包名版本
 node tools\ci-audit.mjs              # CI 自省：哪些步挂了 continue-on-error（--strict 有未声明遮蔽就退 1）
 ```
