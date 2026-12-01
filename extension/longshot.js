@@ -218,9 +218,16 @@
       }
     }
     if (bg >= 0) {
-      const inside = rowMean(signatures[0], rows - band);
-      const matchesBg = Math.abs(inside - bg) < 14;
-      if (matchesBg) return 0;
+      // 「跟底色一个色」也要分两种：整条都是平坦留白（那是页面空白），
+      // 和一根白底、带字的条（cookie 说明、版权条）——后者有内容，就是真底栏。
+      // 只看第一行的均值会把白的条误判成留白：它的上下内边距常常是纯白。
+      let hasContent = false;
+      let allFlat = true;
+      for (let r = rows - band; r < rows; r += 1) {
+        if (signatures[0].spread[r] >= 1.5) { hasContent = true; allFlat = false; break; }
+        if (Math.abs(rowMean(signatures[0], r) - bg) >= 14) allFlat = false;
+      }
+      if (!hasContent && allFlat) return 0;
     }
     return band;
   }

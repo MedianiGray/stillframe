@@ -88,6 +88,7 @@ async function runCapture(
       let blueRows = 0;
       let redRows = 0;
       let amberRows = 0;
+      let darkRows = 0;
       for (let y = 0; y < canvas.height; y += 1) {
         const r = column[y * 4];
         const g = column[y * 4 + 1];
@@ -95,6 +96,7 @@ async function runCapture(
         if (r < 16 && g > 48 && g < 80 && b > 112 && b < 144) blueRows += 1;
         if (r > 180 && g < 60 && b < 60) redRows += 1;
         if (r > 235 && g > 165 && g < 195 && b < 30) amberRows += 1;
+        if (r < 60 && g < 60 && b < 60) darkRows += 1;
       }
       return {
         hint: document.getElementById('hint')!.textContent ?? '',
@@ -103,6 +105,7 @@ async function runCapture(
         blueRows,
         redRows,
         amberRows,
+        darkRows,
       };
     });
 
@@ -304,5 +307,27 @@ test.describe('浏览器扩展整页长截', () => {
     expect(hint).toContain('已停止');
     expect(h).toBeLessThan(docH); // 确实只拼了一部分
     expect(h).toBeGreaterThan(700 * 2); // 但拼出的是真的多屏，不是一张空图
+  });
+
+  test('白底带字的固定底栏：只出现一次，不跟着每屏复制', async () => {
+    // cookie 说明、版权条这类底栏常是白底黑字，跟页面底色同一个白。
+    // 早前只比对底栏第一行的均值（正好是内边距的纯白），判成留白放过，
+    // 结果这条每屏都留在拼接图里：40 屏就是 40 条。
+    const paragraphs = Array.from(
+      { length: 60 },
+      (_, i) => `<p style="margin:0;padding:14px 0;font:16px/1.5 sans-serif;color:#777">第 ${i + 1} 段</p>`,
+    ).join('');
+    const bar = `<div style="position:fixed;left:0;right:0;bottom:0;height:56px;background:#fff;font:14px/56px sans-serif;color:#111"><span style="display:inline-block;width:18px;height:18px;background:#111;margin:0 10px 0 0;vertical-align:middle"></span>本站使用 cookie，继续浏览即表示同意</div>`;
+    const { hint, h, docH, darkRows } = await runCapture(
+      `<!doctype html><meta charset="utf-8"><body style="margin:0">${paragraphs}${bar}</body>`,
+    );
+
+    expect(hint).not.toContain('失败');
+    expect(hint).toContain('已跳过固定底栏 56px');
+    // 正文用 #777，只数 x=2 处接近纯黑的像素：底栏左侧那块 18px 黑块。
+    // 真的只留一条时约 18 行；每屏复制一次就是几十条
+    expect(darkRows).toBeGreaterThan(10);
+    expect(darkRows).toBeLessThan(80);
+    expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
   });
 });

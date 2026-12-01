@@ -220,6 +220,27 @@ describe('整页长截的拼接计算', () => {
     expect(api.detectFixedBottom(sigs)).toBe(40);
   });
 
+  it('白底带字的底栏（跟页面同色）也认得出，不因为它和白底一样就放过', () => {
+    // cookie 说明、版权条常常是白底黑字，跟页面底色同一个白。早前只比对第一行均值，
+    // 那行正好是内边距的纯白，于是被判成「留白」，结果这张条每屏都留在拼接结果里。
+    const page = docPage(600);
+    const frames = [0, 225, 450].map((y) => {
+      const frame = slice(page, y, 300);
+      const width = frame.width;
+      const data = new Uint8ClampedArray(frame.data);
+      for (let y2 = 260; y2 < 300; y2 += 1) {
+        const isText = y2 % 8 < 3; // 字行：白底上一段深色"字"
+        for (let x = 0; x < width; x += 1) {
+          const i = (y2 * width + x) * 4;
+          const v = isText && x > 8 && x < 70 ? 20 : 250;
+          data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255;
+        }
+      }
+      return { width, height: frame.height, data };
+    });
+    expect(api.detectFixedBottom(frames.map((frame) => api.rowSignature(frame)))).toBe(40);
+  });
+
   it('页面底部只是留白时不会把留白当成固定底栏', () => {
     // 真实情况是只有最后一屏的页尾有留白：这一带的像素与其他帧不同，
     // 帧帧相同的前提不成立，也就不该被当成固定底栏切掉。
