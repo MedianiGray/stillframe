@@ -8,7 +8,18 @@ type LongShotApi = {
     options?: { hint?: number; threshold?: number; radius?: number },
   ) => { overlap: number; accepted: boolean };
   planScroll: (docH: number, viewH: number, options?: { maxShots?: number }) => { positions: number[]; truncated: boolean };
-  stitchPlan: (heights: number[], overlaps: number[]) => { frames: { srcY: number; srcH: number; destY: number }[]; height: number };
+  findOverlapSignatures: (
+    a: unknown,
+    b: unknown,
+    options?: { hint?: number; threshold?: number; radius?: number; top?: number },
+  ) => { overlap: number; accepted: boolean };
+  rowSignature: (image: { width: number; height: number; data: Uint8ClampedArray }) => unknown;
+  detectFixedTop: (signatures: unknown[], options?: { maxRatio?: number; tolerance?: number }) => number;
+  stitchPlan: (
+    heights: number[],
+    overlaps: number[],
+    options?: { top?: number },
+  ) => { frames: { srcY: number; srcH: number; destY: number }[]; height: number };
 };
 
 const api = (globalThis as unknown as { LongShot: LongShotApi }).LongShot;
@@ -35,6 +46,22 @@ function slice(page: { width: number; data: Uint8ClampedArray }, from: number, h
   const data = new Uint8ClampedArray(height * width * 4);
   data.set(page.data.subarray(from * width * 4, (from + height) * width * 4));
   return { width, height, data };
+}
+
+/** 把一帧的顶部若干行涂成同一个固定头部（带花纹，免得被当成空白行跳过）。 */
+function withHeader(frame: { width: number; height: number; data: Uint8ClampedArray }, headerHeight: number) {
+  const width = frame.width;
+  const data = new Uint8ClampedArray(frame.data);
+  for (let y = 0; y < headerHeight; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      data[i] = 12;
+      data[i + 1] = 34;
+      data[i + 2] = 56;
+      data[i + 3] = 255;
+    }
+  }
+  return { width, height: frame.height, data };
 }
 
 describe('整页长截的拼接计算', () => {
@@ -97,5 +124,43 @@ describe('整页长截的拼接计算', () => {
       hint: 100, radius: 40, threshold: 6,
     });
     expect(viaSig).toEqual(direct);
+  });
+
+  it('吸顶头部能识别出来，且只算真有内容的那一段', () => {
+    const page = fakePage(600);
+    const frames = [0, 225, 450].map((y) => withHeader(slice(page, y, 300), 44));
+    const sigs = frames.map((frame) => api.rowSignature(frame));
+    expect(api.detectFixedTop(sigs)).toBe(44);
+  });
+
+  it('没有固定头部的页面不会误判', () => {
+    const page = fakePage(600);
+    const sigs = [0, 225, 450].map((y) => api.rowSignature(slice(page, y, 300)));
+    expect(api.detectFixedTop(sigs)).toBe(0);
+  });
+
+  it('带固定头部时，重叠要在头部下面找', () => {
+    // 下一帧比上一帧往下滚了 100 行；它顶部 40 行被 header 盖住，
+    // 所以两帧"肉眼可见"的公共部分只有 300-40-100=160 行
+    const page = fakePage(600);
+    const prev = withHeader(slice(page, 0, 300), 40);
+    const next = withHeader(slice(page, 100, 300), 40);
+    const found = api.findOverlapSignatures(api.rowSignature(prev), api.rowSignature(next), {
+      top: 40,
+      hint: 160,
+      radius: 40,
+      threshold: 6,
+    });
+    expect(found.accepted).toBe(true);
+    expect(found.overlap).toBe(160);
+  });
+
+  it('拼接时首帧留一条头部，后续帧从头部之后接', () => {
+    const { frames, height } = api.stitchPlan([300, 300], [100], { top: 40 });
+    expect(frames.map((f) => [f.srcY, f.srcH, f.destY])).toEqual([
+      [0, 300, 0],
+      [140, 160, 300],
+    ]);
+    expect(height).toBe(460);
   });
 });

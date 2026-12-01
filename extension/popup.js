@@ -225,19 +225,26 @@ async function longCapture() {
       hint(`正在拼接 · 第 ${i + 1}/${total} 屏`);
     }
 
-    // 逐对算重叠：滚动步长 3/4 屏，重叠应当在 1/4 屏上下
-    const overlaps = [];
+    // 吸顶导航每屏都在，先认出它有多高：第二屏起跳掉，结果里只留一条
     const viewPx = shots[0].bmp.height;
+    const fixedTop = LongShot.detectFixedTop(shots.map((s) => s.sig), { maxRatio: 0.28 });
+    const usable = viewPx - fixedTop;
+
+    // 逐对算重叠：滚动步长已知，期望值就是「可见高度 - 这一屏往下滚了多少」
+    const overlaps = [];
     for (let i = 1; i < shots.length; i += 1) {
+      const delta = Math.max(0, plan.positions[i] - plan.positions[i - 1]);
+      const expect = Math.max(1, usable - delta);
       const found = LongShot.findOverlapSignatures(shots[i - 1].sig, shots[i].sig, {
-        hint: Math.round(viewPx * 0.25),
-        radius: Math.round(viewPx * 0.14),
+        top: fixedTop,
+        hint: expect,
+        radius: Math.max(16, Math.round(viewPx * 0.05)),
         threshold: 20,
       });
       overlaps.push(found.accepted ? found.overlap : 0);
     }
 
-    const stitch = LongShot.stitchPlan(shots.map((s) => s.bmp.height), overlaps);
+    const stitch = LongShot.stitchPlan(shots.map((s) => s.bmp.height), overlaps, { top: fixedTop });
     const out = document.createElement('canvas');
     out.width = shots[0].bmp.width;
     out.height = stitch.height;
@@ -257,8 +264,9 @@ async function longCapture() {
     updateSelBox();
     setReady(true);
     const missed = overlaps.filter((o) => o === 0).length;
+    const fixedNote = fixedTop > 0 ? ` · 已跳过吸顶头部 ${fixedTop}px` : '';
     hint(
-      `整页长截完成：${out.width}×${out.height}${missed ? ` · ${missed} 处没找到重叠，已按无缝拼接` : ''}`,
+      `整页长截完成：${out.width}×${out.height}${fixedNote}${missed ? ` · ${missed} 处没找到重叠，已按无缝拼接` : ''}`,
       missed ? 'warn' : '',
     );
   } catch (err) {

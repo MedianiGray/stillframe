@@ -11,6 +11,13 @@
   const COLS = 96;
 
   /** 每行压成 COLS 个亮度采样，返回 Float32Array（长度 rows*COLS） + 每行方差。 */
+  /** 某一行的平均亮度，判断"这行是不是背景白/黑"用。 */
+  function rowMean(signature, row) {
+    let sum = 0;
+    for (let c = 0; c < COLS; c += 1) sum += signature.values[row * COLS + c];
+    return sum / COLS;
+  }
+
   function rowSignature(image) {
     const { width, height, data } = image;
     const rows = height;
@@ -55,6 +62,56 @@
   }
 
   /**
+   * 量吸顶区：所有帧在同一行上长得一模一样、且这一带确实有内容，就是被固定的头部
+   * （导航条、cookie 条都算）。纯拼接没法避免它每屏都出现一次，只能识别出来后从
+   * 第二屏起跳掉——结果里于是只留一条。
+   */
+  function detectFixedTop(signatures, options) {
+    const opts = options || {};
+    if (!signatures.length) return 0;
+    const rows = signatures[0].rows;
+    const cap = Math.max(0, Math.min(rows - 1, Math.round((opts.maxRatio ?? 0.3) * rows)));
+    const tol = opts.tolerance ?? 8;
+    const same = (r) => {
+      const a = signatures[0];
+      for (let i = 1; i < signatures.length; i += 1) {
+        const b = signatures[i];
+        // 两边都是空白行不算"相同"，否则整页顶部的留白会被当成固定区切掉
+        if (Math.max(a.spread[r], b.spread[r]) < 1.5) continue;
+        for (let c = 0; c < COLS; c += 1) {
+          if (Math.abs(a.values[r * COLS + c] - b.values[r * COLS + c]) > tol) return false;
+        }
+      }
+      return true;
+    };
+    let band = 0;
+    for (let r = 0; r < cap; r += 1) {
+      if (!same(r)) break;
+      band = r + 1;
+    }
+    if (!band) return 0;
+    // 拿固定区下方那一段估出页面背景色：header 可能是整块深色（行方差为 0），
+    // 光看方差分不出"深色导航"和"白色留白"，得靠颜色跟背景比。
+    const bgFrom = Math.min(rows - 1, band + 8);
+    const bgTo = Math.min(rows - 1, band + 120);
+    let bg = 0;
+    let count = 0;
+    for (let r = bgFrom; r <= bgTo; r += 1) {
+      if (signatures[0].spread[r] < 1.5) { bg += rowMean(signatures[0], r); count += 1; }
+    }
+    bg = count ? bg / count : -1;
+    // header 与正文之间的留白也"帧帧相同"，但那不是 header，尾部背景行要退掉
+    while (band > 0) {
+      const r = band - 1;
+      const flat = signatures[0].spread[r] < 1.5;
+      const matchesBg = bg >= 0 && Math.abs(rowMean(signatures[0], r) - bg) < 14;
+      if (!(flat && matchesBg)) break;
+      band -= 1;
+    }
+    return band;
+  }
+
+  /**
    * 找相邻两帧的重叠：把上一帧尾部与下一帧头部对齐，在 hint 附近搜一段。
    * hint 是"按滚动步长推算的重叠像素"，搜索半径默认取视口高度的 12%。
    */
@@ -66,9 +123,12 @@
   function findOverlapSignatures(sigPrev, sigNext, options) {
     const opts = options || {};
     const height = sigPrev.rows;
-    const minOverlap = Math.max(1, Math.round((opts.minOverlap ?? 0.08) * height));
-    const maxOverlap = Math.min(height, Math.round((opts.maxOverlap ?? 0.92) * height));
-    const hint = Math.max(minOverlap, Math.min(maxOverlap, Math.round(opts.hint ?? height * 0.25)));
+    // 下一帧的顶部可能是被固定的头部，比较时要从它下面开始，否则拿 header 去对正文必然对不上
+    const top = Math.max(0, Math.min(height - 1, Math.round(opts.top ?? 0)));
+    const usable = height - top;
+    const minOverlap = Math.max(1, Math.round((opts.minOverlap ?? 0.08) * usable));
+    const maxOverlap = Math.min(usable, Math.round((opts.maxOverlap ?? 0.92) * usable));
+    const hint = Math.max(minOverlap, Math.min(maxOverlap, Math.round(opts.hint ?? usable * 0.25)));
     const radius = Math.max(8, Math.round((opts.radius ?? 0.12) * height));
     const from = Math.max(minOverlap, hint - radius);
     const to = Math.min(maxOverlap, hint + radius);
@@ -79,7 +139,7 @@
     let best = { overlap: 0, score: Infinity };
     const probe = (o) => {
       if (o < minOverlap || o > maxOverlap) return;
-      const diff = diffRows(sigPrev, sigNext, height - o, 0, Math.min(o, sigNext.rows));
+      const diff = diffRows(sigPrev, sigNext, height - o, top, Math.min(o, sigNext.rows - top));
       if (!Number.isFinite(diff.score)) return;
       if (diff.score < best.score) best = { overlap: o, score: diff.score };
     };
@@ -115,18 +175,29 @@
    * 拼接落点：返回每帧要画的源区间与目标 y；总高度里已经扣掉重叠。
    * overlaps 由调用方逐对算好（因为要在 popup 里边抓边算）。
    */
-  function stitchPlan(heights, overlaps) {
+  function stitchPlan(heights, overlaps, options) {
+    const opts = options || {};
     const frames = [];
     let destY = 0;
     for (let i = 0; i < heights.length; i += 1) {
-      const overlap = i === 0 ? 0 : Math.max(0, Math.min(overlaps[i - 1] ?? 0, heights[i]));
-      const srcY = overlap;
-      const srcH = heights[i] - overlap;
+      const top = i === 0 ? 0 : Math.max(0, Math.min(Math.round(opts.top ?? 0), heights[i] - 1));
+      const usable = heights[i] - top;
+      const overlap = i === 0 ? 0 : Math.max(0, Math.min(overlaps[i - 1] ?? 0, usable));
+      const srcY = top + overlap;
+      const srcH = usable - overlap;
       frames.push({ index: i, srcY, srcH, destY });
       destY += srcH;
     }
     return { frames, height: destY };
   }
 
-  root.LongShot = { rowSignature, findOverlap, findOverlapSignatures, planScroll, stitchPlan, COLS };
+  root.LongShot = {
+    rowSignature,
+    findOverlap,
+    findOverlapSignatures,
+    detectFixedTop,
+    planScroll,
+    stitchPlan,
+    COLS,
+  };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
