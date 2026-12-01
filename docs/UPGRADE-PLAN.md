@@ -588,6 +588,22 @@
 - **反向验证过**：把 `fixedBottom` 临时钉成 0 重跑，同一用例红灯（提示里没有「已跳过固定底栏」、结果 900×1094），证明用例在真测这条链路。
 - 扩展 E2E 共 5 条（普通长页 / 吸顶 / 固定底栏 / 高分屏 / 懒加载），35.0s 全绿。
 
+### 5.21 发布路径：Pages 只认 master（排查记录）
+
+**现象**：连续三次推送后 `pages.yml` 的 deploy 都报 `Branch "main" is not allowed to deploy to github-pages due to environment protection rules`，而同一批提交的 `ci.yml` 全绿。
+
+**定位（可核事实）**
+- 仓库默认分支是 `master`（`origin/HEAD -> master`），我此前一直把提交推到 `main`。
+- 实测：同一提交 `d37443d` 分别推 `main`、`site-deploy`、`master` 三个分支，`main` 与 `site-deploy` 的 Pages 运行被 Cancelled/拦截，`master` 那次 **Success 53s** 并真发布了新包。
+- 结论：`github-pages` 环境的部署保护按默认分支放行，`main` 不在放行名单内。这是仓库设置层面的规则，代码侧无法绕过（`GITHUB_TOKEN` 是无效占位值、无法改设置）。
+
+**处置**
+- `pages.yml` 触发分支改为 `master`（`ci.yml` 仍在 `main/master` 双触发，不产生多余部署）。
+- 发布分支与默认分支对齐后：线上 `index.html` 引用的 `assets/main-DjEACJzq.js` 与本地 `dist/assets/` 同名，确认新包上线。
+- 临时探针分支 `site-deploy` 已删除；`main` 保留为历史镜像，与 `master` 同提交。
+
+**运维口径**：以后发版推 `master`，不再依赖改 GitHub 设置。
+
 ## 6 质量与验收
 
 ### 6.1 单元测试
