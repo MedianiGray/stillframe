@@ -348,10 +348,30 @@ async function pickPsm(image: HTMLCanvasElement | Blob): Promise<PSM> {
   return PSM.AUTO;
 }
 
-export async function recognize(
+type RawLine = {
+  text?: string;
+  confidence?: number;
+  bbox?: { x0?: number; y0?: number; y1?: number };
+};
+
+const collectLines = (
+  result: Awaited<ReturnType<OcrWorker['recognize']>>,
+  offsetX = 0,
+  offsetY = 0,
+): OcrLineBox[] =>
+  ((result.data as unknown as { lines?: RawLine[] }).lines ?? []).map((line) => ({
+    text: line.text ?? '',
+    confidence: line.confidence ?? 0,
+    x0: (line.bbox?.x0 ?? 0) + offsetX,
+    y0: (line.bbox?.y0 ?? 0) + offsetY,
+    y1: (line.bbox?.y1 ?? 0) + offsetY,
+  }));
+
+/** 一块画面的行级识别：按栏切开、各栏分别识别，再把行坐标拼回去。 */
+async function recognizeRegion(
   image: HTMLCanvasElement | Blob,
   options: OcrOptions,
-): Promise<OcrResult> {
+): Promise<{ lines: OcrLineBox[]; confidence: number; text: string }> {
   const worker = await getWorker(options);
   progressHandler = options.onProgress ?? null;
   const psm = await pickPsm(image);
@@ -359,54 +379,161 @@ export async function recognize(
     .setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' })
     .catch((error) => console.warn('[ocr] 设置版面档失败', error));
 
-  type RawLine = { text?: string; confidence?: number; bbox?: { x0?: number; y0?: number; y1?: number } };
-  const collect = (result: Awaited<ReturnType<OcrWorker['recognize']>>, offsetX = 0): OcrLineBox[] =>
-    ((result.data as unknown as { lines?: RawLine[] }).lines ?? []).map((line) => ({
-      text: line.text ?? '',
-      confidence: line.confidence ?? 0,
-      x0: (line.bbox?.x0 ?? 0) + offsetX,
-      y0: line.bbox?.y0 ?? 0,
-      y1: line.bbox?.y1 ?? 0,
-    }));
-
   // 多栏截图先按竖向空白切栏，各栏分别识别再把行坐标拼回去。
   // 不切的话 tesseract 会把同一水平带的左右两栏拼成一条 line，段级无从挽回（见 docs/UPGRADE-PLAN §5.4）。
   const bands = image instanceof HTMLCanvasElement ? detectColumnsFromCanvas(image) : [{ x0: 0, x1: 0 }];
-  const parts: OcrLineBox[] = [];
+  const lines: OcrLineBox[] = [];
   const confidences: number[] = [];
-  let rawText = '';
+  let text = '';
 
   if (bands.length > 1) {
     for (const band of bands) {
       const crop = cropToBand(image as HTMLCanvasElement, band);
       const result = await worker.recognize(crop as Parameters<OcrWorker['recognize']>[0]);
-      parts.push(...collect(result, band.x0));
+      lines.push(...collectLines(result, band.x0));
       confidences.push(result.data.confidence ?? 0);
-      rawText += `${(result.data.text ?? '').trim()}\n\n`;
+      text += `${(result.data.text ?? '').trim()}\n\n`;
     }
   } else {
     const result = await worker.recognize(image as Parameters<OcrWorker['recognize']>[0]);
-    parts.push(...collect(result));
+    lines.push(...collectLines(result));
     confidences.push(result.data.confidence ?? 0);
-    rawText = result.data.text ?? '';
+    text = result.data.text ?? '';
   }
 
-  rawText = rawText.replace(/\n{3,}/g, '\n\n').trim();
+  return {
+    lines,
+    confidence: confidences.length === 0 ? 0 : Math.min(...confidences),
+    text: text.replace(/\n{3,}/g, '\n\n').trim(),
+  };
+}
 
+/** 行结果 → 面板要的文本 + 段落。 */
+function assemble(lines: OcrLineBox[], confidence: number, text: string): OcrResult {
   const rawLines = dropNoise(
-    parts.filter((line) => line.text.trim().length > 0 && line.y1 > line.y0),
+    lines.filter((line) => line.text.trim().length > 0 && line.y1 > line.y0),
   );
-
   const paragraphs = groupParagraphs(rawLines);
-  // 可编辑区保留识别出的原始行结构（贴合截图里的换行，复制出去能直接对行），
-  // 归并后的段落只在「段落视图」里用，避免整屏 UI 被糊成两三坨。
-  const text = rawText;
-
   return {
     text,
-    confidence: confidences.length === 0 ? 0 : Math.min(...confidences),
-    paragraphs: paragraphs.length > 0 ? paragraphs : fallbackParagraphs(rawText),
+    confidence,
+    paragraphs: paragraphs.length > 0 ? paragraphs : fallbackParagraphs(text),
   };
+}
+
+export async function recognize(
+  image: HTMLCanvasElement | Blob,
+  options: OcrOptions,
+): Promise<OcrResult> {
+  const region = await recognizeRegion(image, options);
+  return assemble(region.lines, region.confidence, region.text);
+}
+
+/** 一条横带：从原图 srcY 起、高 srcH。 */
+export interface OcrTile {
+  srcY: number;
+  srcH: number;
+}
+
+/**
+ * 长图分块：整张图先缩到最长边 2400 再识别，900×5880 的整页长图会被压到 0.41 倍，
+ * 14px 正文只剩 5.7px —— 实测识别结果为空（0 字）。分块后每块保持原始像素，
+ * 块间留 8% 重叠供去重，识别完再按行拼回一张。
+ *
+ * 只对「又高又窄」的长图分块（高 ≥ 2 倍宽）：4K 整屏截图仍走原来的整图缩放，
+ * 不拿已经验收过的 4K 取字去换不确定性。
+ */
+export function planTiles(
+  width: number,
+  height: number,
+  options: { maxEdge?: number; maxAspect?: number; overlapRatio?: number } = {},
+): OcrTile[] {
+  const maxEdge = options.maxEdge ?? 2400;
+  const maxAspect = options.maxAspect ?? 2;
+  const overlapRatio = options.overlapRatio ?? 0.08;
+  if (!(width > 0) || !(height > 0)) return [{ srcY: 0, srcH: Math.max(1, height) }];
+  if (height <= maxEdge || height / width < maxAspect) return [{ srcY: 0, srcH: height }];
+
+  const band = maxEdge;
+  const overlap = Math.round(band * overlapRatio);
+  const step = Math.max(1, band - overlap);
+  const tiles: OcrTile[] = [];
+  for (let y = 0; y < height; y += step) {
+    tiles.push({ srcY: y, srcH: Math.min(band, height - y) });
+    if (y + band >= height) break;
+  }
+  return tiles;
+}
+
+const lineKey = (text: string) => text.replace(/[\s|丨]/g, '');
+
+/**
+ * 分块结果拼回一张：块间重叠区里同一行会被识别两遍，按「文字相同且判定为重复」只留一次。
+ * 行坐标已在调用方换成原图坐标，这里只做去重与排序。
+ */
+export function mergeTileLines(tiles: { tile: OcrTile; lines: OcrLineBox[] }[]): OcrLineBox[] {
+  const out: OcrLineBox[] = [];
+  const counts = new Map<string, number>();
+  let prevEnd = 0;
+  for (const { tile, lines } of tiles) {
+    for (const line of lines) {
+      const key = lineKey(line.text);
+      const inOverlap = tile.srcY > 0 && line.y0 < prevEnd;
+      const seen = counts.get(key) ?? 0;
+      // 重叠区里已有同一行文字 → 这是上一块留下的尾巴，丢掉；其余照收
+      if (inOverlap && key.length > 0 && seen > 0) {
+        counts.set(key, seen - 1);
+        continue;
+      }
+      out.push(line);
+      if (key.length > 0) counts.set(key, seen + 1);
+    }
+    prevEnd = tile.srcY + tile.srcH;
+  }
+  return out.sort((a, b) => a.y0 - b.y0);
+}
+
+/**
+ * 面板入口：长图自动分块识别，其余画面照旧整图识别。
+ * `toOcrBlob` 那套缩放规则只在单块时生效，分块时每块保持原始像素。
+ */
+export async function recognizeImage(
+  image: HTMLCanvasElement,
+  options: OcrOptions,
+): Promise<OcrResult> {
+  const tiles = planTiles(image.width, image.height);
+  if (tiles.length <= 1) {
+    const blob = await toOcrBlob(image);
+    return recognize(blob, options);
+  }
+
+  const onProgress = options.onProgress;
+  const results: { tile: OcrTile; lines: OcrLineBox[] }[] = [];
+  const confidences: number[] = [];
+  for (const [index, tile] of tiles.entries()) {
+    const slice = document.createElement('canvas');
+    slice.width = image.width;
+    slice.height = tile.srcH;
+    const ctx = slice.getContext('2d');
+    if (!ctx) throw new Error(t('zoomCanvasFailed'));
+    ctx.drawImage(image, 0, tile.srcY, image.width, tile.srcH, 0, 0, image.width, tile.srcH);
+    const region = await recognizeRegion(slice, {
+      ...options,
+      onProgress: onProgress
+        ? (value, status) => onProgress((index + value) / tiles.length, status)
+        : undefined,
+    });
+    results.push({
+      tile,
+      lines: region.lines.map((line) => ({ ...line, y0: line.y0 + tile.srcY, y1: line.y1 + tile.srcY })),
+    });
+    confidences.push(region.confidence);
+  }
+
+  const merged = mergeTileLines(results);
+  // 行文本按纵向顺序重排，复制出去能直接对行；段落由 assemble 重新聚
+  const text = merged.map((line) => line.text.trim()).filter(Boolean).join('\n');
+  return assemble(merged, confidences.length ? Math.min(...confidences) : 0, text);
 }
 
 export async function disposeWorker(): Promise<void> {

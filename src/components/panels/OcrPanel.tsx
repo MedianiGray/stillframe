@@ -2,7 +2,7 @@ import { errText } from '../../lib/errors';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, FileDown, Languages, ScanText, Save, X } from 'lucide-react';
 import type { Settings } from '../../lib/settings';
-import { recognize, toOcrBlob } from '../../lib/ocr';
+import { recognizeImage } from '../../lib/ocr';
 import { detectContent } from '../../lib/intent';
 import { hostKind, nativeTessdata } from '../../lib/desktop';
 import { makeThumbnail, downloadBlob, timestampName } from '../../lib/image';
@@ -62,8 +62,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
     setProgress(0);
     setStatus(tt('ocrPhasePrepare'));
     try {
-      const blob = await toOcrBlob(image);
-      const result = await recognize(blob, {
+      const result = await recognizeImage(image, {
         lang,
         langPath: settings.tessdataPath,
         // 桌面壳内置了语言包：离线也能取字，不依赖 WebView 的网络栈。

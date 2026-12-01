@@ -2,7 +2,7 @@ import { errText } from '../../lib/errors';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Copy, Languages, Settings2, Upload, X } from 'lucide-react';
 import type { Settings } from '../../lib/settings';
-import { recognize } from '../../lib/ocr';
+import { recognizeImage } from '../../lib/ocr';
 import { GLOSSARY_KEY, loadGlossary, parseGlossary, type Glossary } from '../../lib/glossary';
 import { providerReady, translateText } from '../../lib/translate';
 import { t, useLang } from '../../lib/i18n';
@@ -135,7 +135,7 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
     setTranslated('');
     try {
       setStage(t('trStageOcr', uiLang));
-      const ocr = await recognize(image, { lang: settings.ocrLang, langPath: settings.tessdataPath });
+      const ocr = await recognizeImage(image, { lang: settings.ocrLang, langPath: settings.tessdataPath });
       setSource(ocr.text);
       if (!ocr.text) {
         toast(tt('tpNoText'), 'warn');

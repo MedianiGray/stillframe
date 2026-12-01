@@ -606,6 +606,32 @@ test('取字：深色界面截图先反色，能读出界面标签', async ({ pa
   await expect(output).toHaveValue(/LOCAL LIBRARY/, { timeout: 120_000 });
 });
 
+/**
+ * 整页长截之后要能接着取字：900×5880 的长图若整张缩到 2400 高，
+ * 14px 正文只剩 5.7px，实测一个字都读不出来。这条用例钉住分块识别——
+ * 每一块保持原始像素，第 140 行（最底下那块）必须读得到。
+ */
+test('取字：整页长图分块识别，长页最底下一行也读得到', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 700 });
+  const lines = Array.from(
+    { length: 140 },
+    (_, i) => `<p style="margin:0;padding:10px 14px;font:14px/22px sans-serif">第 ${i + 1} 行：整页长截后取字的测试正文。</p>`,
+  ).join('');
+  await page.setContent(`<!doctype html><meta charset="utf-8"><body style="margin:0;background:#fff">${lines}</body>`);
+  const tall = await page.screenshot({ fullPage: true });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '取字', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '捕捉台 · 取字' })).toBeVisible();
+  const input = page.getByTestId('open-image-input');
+  await input.waitFor({ state: 'attached' });
+  await input.setInputFiles({ name: 'long-page.png', mimeType: 'image/png', buffer: tall });
+
+  const output = page.locator('textarea').first();
+  await expect(output).toBeVisible({ timeout: 30_000 });
+  await expect(output).toHaveValue(/第 140 行/, { timeout: 180_000 });
+});
+
 test('长图：导入多屏（网页端不装扩展也能拼）', async ({ page }) => {
   // 先用同一张长页截出三屏有重叠的画面，当作"用户自己按顺序截的图"
   const tall = '<body style="margin:0;font:16px/46px sans-serif">' +
