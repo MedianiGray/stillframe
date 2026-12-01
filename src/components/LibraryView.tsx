@@ -5,6 +5,7 @@ import { getShot, listShots, deleteShot, clearShots } from '../lib/storage';
 import { copyBlobToClipboard, downloadBlob, timestampName } from '../lib/image';
 import type { ShotMeta, ShotRecord } from '../lib/types';
 import { useToast } from './Toasts';
+import { useT } from '../lib/i18n';
 
 interface LibraryViewProps {
   refreshKey: number;
@@ -13,6 +14,7 @@ interface LibraryViewProps {
 
 export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
   const toast = useToast();
+  const tt = useT();
   const [items, setItems] = useState<ShotMeta[]>([]);
   const [selected, setSelected] = useState<ShotRecord | null>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
     try {
       setItems(await listShots());
     } catch (error) {
-      toast(errText(error, '读取图库失败'), 'warn');
+      toast(errText(error, tt('libLoadFailed')), 'warn');
     }
   }, [toast]);
 
@@ -61,11 +63,11 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
             className="btn !py-1.5 text-[12px]"
             disabled={items.length === 0}
             onClick={async () => {
-              if (!window.confirm('清空图库？这会删除本机所有捕捉记录。')) return;
+              if (!window.confirm(tt('libClearConfirm'))) return;
               await clearShots();
               setSelected(null);
               await load();
-              toast('图库已清空', 'ok');
+              toast(tt('libCleared'), 'ok');
             }}
           >
             <Trash2 size={13} /> 清空
@@ -120,7 +122,7 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
               <span className="font-mono text-[11px] text-muted">
                 {selected.kind.toUpperCase()} · {selected.width} × {selected.height}
               </span>
-              <button type="button" className="text-muted hover:text-paper" onClick={() => setSelected(null)} aria-label="关闭">
+              <button type="button" className="text-muted hover:text-paper" onClick={() => setSelected(null)} aria-label={tt('libClose')}>
                 <X size={15} />
               </button>
             </div>
@@ -147,9 +149,9 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
                 onClick={async () => {
                   try {
                     await copyBlobToClipboard(selected.blob);
-                    toast('已复制到剪贴板', 'ok');
+                    toast(tt('libCopied'), 'ok');
                   } catch {
-                    toast('该类型不支持直接复制，请下载', 'warn');
+                    toast(tt('libCopyUnsupported'), 'warn');
                   }
                 }}
               >
@@ -169,7 +171,7 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
                   await deleteShot(selected.id);
                   setSelected(null);
                   await load();
-                  toast('已删除', 'ok');
+                  toast(tt('libDeleted'), 'ok');
                 }}
               >
                 <Trash2 size={14} /> 删除这一项

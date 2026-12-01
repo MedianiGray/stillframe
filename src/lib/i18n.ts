@@ -265,6 +265,13 @@ const ZH = {
   ocrPackUnzip: '解压语言包 {code}',
   ocrExportFailed: '识别图像导出失败',
   zoomCanvasFailed: '无法创建缩放画布',
+  libLoadFailed: '读取图库失败',
+  libClearConfirm: '清空图库？这会删除本机所有捕捉记录。',
+  libCleared: '图库已清空',
+  libClose: '关闭',
+  libCopied: '已复制到剪贴板',
+  libCopyUnsupported: '该类型不支持直接复制，请下载',
+  libDeleted: '已删除',
 };
 
 const EN: typeof ZH = {
@@ -444,6 +451,13 @@ const EN: typeof ZH = {
   ocrPackUnzip: 'Unpacking the language pack: {code}',
   ocrExportFailed: 'Cannot export the recognized image',
   zoomCanvasFailed: 'Cannot create the scaling canvas',
+  libLoadFailed: 'Cannot read the library',
+  libClearConfirm: 'Clear the library? This deletes every capture stored on this machine.',
+  libCleared: 'Library cleared',
+  libClose: 'Close',
+  libCopied: 'Copied to clipboard',
+  libCopyUnsupported: 'This type cannot be copied directly — download it instead',
+  libDeleted: 'Deleted',
 };
 
 export type MessageKey = keyof typeof ZH;
