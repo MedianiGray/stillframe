@@ -317,7 +317,7 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
       }
       if (outcome) {
         const suffix =
-          hidden && outcome.kind === 'ok' ? '（期间本窗口压住选区，已暂时隐身再恢复）' : '';
+          hidden && outcome.kind === 'ok' ? tt('scrollGhostNote') : '';
         toast(`${outcome.message}${suffix}`, outcome.kind);
       }
       if (DEBUG_SCROLL) {

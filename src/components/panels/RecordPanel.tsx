@@ -25,7 +25,7 @@ import { RegionRecorder } from '../../lib/recorder';
 import { downloadBlob, timestampName } from '../../lib/image';
 import { putShot } from '../../lib/storage';
 import { writeToDirectory } from '../../lib/autosave';
-import { useQqText } from '../../lib/i18n';
+import { useQqText, useT } from '../../lib/i18n';
 import {
   hostKind,
   nativeClearAnnotation,
@@ -70,6 +70,7 @@ function formatClock(total: number): string {
 export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProps) {
   const toast = useToast();
   const qq = useQqText();
+  const tt = useT();
   const recorderRef = useRef<RegionRecorder | null>(null);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef(0);
@@ -256,7 +257,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
       micRef.current = stream;
       return stream;
     } catch {
-      toast('麦克风没有授权，无法开启麦克风', 'warn');
+      toast(tt('micNotAllowed'), 'warn');
       return null;
     }
   };
@@ -302,7 +303,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
           voiceOn,
           soundOn,
         );
-        if (!path) throw new Error('桌面壳没有返回录制路径');
+        if (!path) throw new Error(tt('shellNoPath'));
         session.stop(); // 停掉预览轮询，把 CPU 让给录制线程
         setSeconds(0);
         setNativeDone(null);
@@ -311,17 +312,17 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
         // 标注的时间基准跟着开始录制走，和第一帧对齐
         nativeClockRef.current = performance.now();
         // 声音来源分开报，别一律说成「有声」，参数在 backend 里也看得见
-        const sources = [voiceOn ? '麦克风' : '', soundOn ? '系统声' : ''].filter(Boolean);
+        const sources = [voiceOn ? tt('srcMic') : '', soundOn ? tt('srcSystem') : ''].filter(Boolean);
         toast(
           sources.length
-            ? `开始录制（原生 30 帧，采${sources.join(' + ')}）`
-            : '开始录制（原生 30 帧，无声）',
+            ? tt('recordStartNative', { src: sources.join(' + ') })
+            : tt('recordStartNativeSilent'),
           'ok',
         );
       } catch (error) {
         // Tauri 的 Err(String) 抛回来是裸字符串，不是 Error 实例；
         // 只认 instanceof 会把它换成「无法开始原生录制」，把真正的原因（预检、超时、已在录制）吞掉。
-        toast(errText(error, '无法开始录制'), 'warn');
+        toast(errText(error, tt('recordStartFailed')), 'warn');
       } finally {
         setPreparing(false);
       }
@@ -339,7 +340,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
       recorder.start();
       recorderRef.current = recorder;
       setRecording(true);
-      toast(audio ? '开始录制，已收录声音' : '开始录制（无声）', 'ok');
+      toast(audio ? tt('recordStartWebAudio') : tt('recordStartWebSilent'), 'ok');
     } catch (error) {
       toast(errText(error, '无法开始录制'), 'warn');
     }
@@ -353,19 +354,19 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
         setRecording(false);
         // 录完了就不再往后端推标注，避免下一段录制被上一段的笔迹串进来
         nativeClockRef.current = 0;
-        if (!stats) throw new Error('没有拿到录制结果');
+        if (!stats) throw new Error(tt('recordNoResult'));
         setNativeDone(stats);
-        const droppedNote = stats.dropped ? `，补 ${stats.dropped} 帧` : '';
+        const droppedNote = stats.dropped ? tt('recordDropNote', { n: stats.dropped }) : '';
         const backendNote = stats.backend ? `（${stats.backend}）` : '';
         toast(
-          `录制完成：${stats.seconds} 秒，内容 ${stats.fps} 帧/秒${droppedNote}${backendNote}`,
+          tt('recordDoneStats', { s: stats.seconds, fps: stats.fps, dropped: droppedNote, backend: backendNote }),
           stats.fps >= 24 ? 'ok' : 'warn',
         );
       } catch (error) {
         setNativeRecording(false);
         setRecording(false);
         nativeClockRef.current = 0;
-        toast(errText(error, '停止录制失败'), 'warn');
+        toast(errText(error, tt('recordStopFailed')), 'warn');
       }
       return;
     }
@@ -377,7 +378,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
       setUrl(URL.createObjectURL(next));
       setRecording(false);
       session.stop();
-      toast('录制完成', 'ok');
+      toast(tt('recordDone'), 'ok');
     } catch (error) {
       toast(errText(error, '停止录制失败'), 'warn');
     }
@@ -396,9 +397,9 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
       blob,
     });
     const saved = await writeToDirectory(blob, name);
-    if (!saved) toast('自动保存目录未授权，视频只存在图库里', 'warn');
+    if (!saved) toast(tt('recordAutosaveDenied'), 'warn');
     onSaved();
-    toast('已存入图库', 'ok');
+    toast(tt('recordSavedToLibrary'), 'ok');
   };
 
   const toPoint = (event: React.PointerEvent<HTMLCanvasElement>): Pt => {
@@ -577,12 +578,12 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
           <div className="flex items-center gap-0.5 rounded-[3px] bg-[#1F2226]/95 px-1.5 py-1 shadow-[0_6px_22px_rgba(0,0,0,0.45)] ring-1 ring-white/10">
             {(
               [
-                ['pen', Brush, '画刷工具'],
-                ['rect', Square, '矩形工具'],
-                ['ellipse', Circle, '椭圆工具'],
-                ['arrow', ArrowUpRight, '箭头工具'],
-                ['text', Type, '文字工具'],
-                ['laser', Zap, '激光工具'],
+                ['pen', Brush, tt('recTipPen')],
+                ['rect', Square, tt('recTipRect')],
+                ['ellipse', Circle, tt('recTipEllipse')],
+                ['arrow', ArrowUpRight, tt('recTipArrow')],
+                ['text', Type, tt('recTipText')],
+                ['laser', Zap, tt('recTipLaser')],
               ] as const
             ).map(([id, Icon, tip]) => (
               <button
@@ -601,7 +602,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
 
             <button
               type="button"
-              title="撤销"
+              title={tt('recUndo')}
               className={BTN}
               disabled={!anns.length}
               onClick={() => {
@@ -630,7 +631,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
 
             <button
               type="button"
-              title={nativeCapable ? (soundOn ? '系统声已开（WASAPI 环回）' : '录系统声：扬声器里放什么就录什么') : soundOn ? qq.soundOff : qq.soundOn}
+              title={nativeCapable ? (soundOn ? tt('recSoundOnNative') : tt('recSoundTip')) : soundOn ? qq.soundOff : qq.soundOn}
               disabled={nativeRecording}
               className={`${BTN} ${soundOn ? BTN_ON : ''} disabled:opacity-35`}
               onClick={() => {
@@ -644,7 +645,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
                   track.enabled = next;
                 });
                 setSoundOn(next);
-                if (!session.audioTracks.length) toast('本次共享没有系统声音，浏览器弹窗里要勾选音频', 'warn');
+                if (!session.audioTracks.length) toast(tt('recShareNoAudio'), 'warn');
               }}
             >
               {soundOn ? <Volume2 size={16} strokeWidth={1.7} /> : <VolumeX size={16} strokeWidth={1.7} />}
@@ -687,7 +688,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
                 onClick={() => void begin()}
               >
                 <Play size={13} strokeWidth={2.2} />
-                {preparing ? '准备中…' : qq.recordStart}
+                {preparing ? tt('recPreparing') : qq.recordStart}
               </button>
             ) : (
               <button
@@ -707,10 +708,10 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
         <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-[3px] bg-[#1F2226]/95 px-2.5 py-1.5 ring-1 ring-white/10">
           <Video size={14} className="text-[#5FD3FF]" />
           <span className="font-mono text-[11px] text-[#C7CDD3]">
-            {nativeDone.seconds.toFixed(1)}s · {nativeDone.fps}fps · {nativeDone.frames} 帧
+            {nativeDone.seconds.toFixed(1)}s · {nativeDone.fps}fps · {tt('recFrames', { n: nativeDone.frames })}
           </span>
           {nativeDone.backend ? (
-            <span className="font-mono text-[10px] text-[#5FD3FF]/80" title="实际走的抓帧 + 编码组合">
+            <span className="font-mono text-[10px] text-[#5FD3FF]/80" title={tt('recBackendTitle')}>
               {nativeDone.backend}
             </span>
           ) : null}
@@ -723,11 +724,11 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
             onClick={() => {
               navigator.clipboard
                 ?.writeText(nativeDone.path)
-                .then(() => toast('路径已复制，可直接粘到资源管理器', 'ok'))
-                .catch(() => toast('复制失败，请手动选中路径', 'warn'));
+                .then(() => toast(tt('recPathCopied'), 'ok'))
+                .catch(() => toast(tt('recPathCopyFailed'), 'warn'));
             }}
           >
-            复制路径
+            {tt('recCopyPath')}
           </button>
         </div>
       ) : null}

@@ -7,6 +7,7 @@ import { GLOSSARY_KEY, loadGlossary, parseGlossary, type Glossary } from '../../
 import { providerReady, translateText } from '../../lib/translate';
 import { t, useLang } from '../../lib/i18n';
 import { useToast } from '../Toasts';
+import { useT } from '../../lib/i18n';
 
 interface TranslatePanelProps {
   image: HTMLCanvasElement;
@@ -28,6 +29,7 @@ const TARGETS: { id: string; zh: string; en: string }[] = [
 export function TranslatePanel({ image, settings, onClose, onOpenSettings }: TranslatePanelProps) {
   const uiLang = useLang();
   const toast = useToast();
+  const tt = useT();
   const [source, setSource] = useState('');
   const [target, setTarget] = useState(settings.translateTarget || 'zh');
   const [translated, setTranslated] = useState('');
@@ -118,13 +120,13 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
     const parsed = parseGlossary(await file.text());
     const count = Object.keys(parsed).length;
     if (count === 0) {
-      toast('没有解析到术语，请用「原词,译词」或 JSON 格式', 'warn');
+      toast(tt('tpNeedFormat'), 'warn');
       return;
     }
     const next = { ...glossary, ...parsed };
     setGlossary(next);
     localStorage.setItem(GLOSSARY_KEY, JSON.stringify(next));
-    toast(`已导入 ${count} 条术语`, 'ok');
+    toast(tt('tpImported', { n: count }), 'ok');
   };
 
   const run = async () => {
@@ -136,16 +138,16 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
       const ocr = await recognize(image, { lang: settings.ocrLang, langPath: settings.tessdataPath });
       setSource(ocr.text);
       if (!ocr.text) {
-        toast('画面里没有识别到文字', 'warn');
+        toast(tt('tpNoText'), 'warn');
         return;
       }
       setStage(t('trStageTrans', uiLang));
       const result = await translateText(ocr.text, { ...settings, translateTarget: target }, glossary);
       setTranslated(result.text);
       restoreRatios(keep);
-      toast(`已用 ${result.provider} 完成翻译`, 'ok');
+      toast(tt('tpDone', { p: result.provider }), 'ok');
     } catch (error) {
-      toast(errText(error, '翻译失败'), 'warn');
+      toast(errText(error, tt('tpFailed')), 'warn');
     } finally {
       setBusy(false);
       setStage('');
@@ -155,9 +157,9 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      toast('已复制', 'ok');
+      toast(tt('tpCopied'), 'ok');
     } catch {
-      toast('复制失败', 'warn');
+      toast(tt('tpCopyFailed'), 'warn');
     }
   };
 
@@ -199,7 +201,7 @@ export function TranslatePanel({ image, settings, onClose, onOpenSettings }: Tra
               onClick={() => {
                 setGlossary({});
                 localStorage.removeItem(GLOSSARY_KEY);
-                toast('已清空术语表', 'ok');
+                toast(tt('tpGlossaryCleared'), 'ok');
               }}
             >
               {t('trClear', uiLang)}
