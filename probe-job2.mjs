@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+const ctx = await chromium.launchPersistentContext('', { executablePath: '/usr/local/bin/chromium', headless: true });
+const page = await ctx.newPage();
+await page.goto('https://github.com/MedianiGray/stillframe/actions/runs/46574539547/job/142393616657', { waitUntil: 'networkidle' });
+await page.waitForTimeout(2500);
+const t = await page.evaluate(() => document.body.innerText);
+console.log('LEN', t.length);
+const lines = t.split('\n').filter((l) => /fail|Error|error|✘|×|expect|timeout/i.test(l)).slice(0, 25);
+console.log(lines.join('\n'));
+await ctx.close();

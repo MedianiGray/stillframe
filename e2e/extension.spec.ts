@@ -7,8 +7,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const EXT_DIR = fileURLToPath(new URL('../extension', import.meta.url));
-// 本机没装 playwright 自带浏览器，用 CHROMIUM_PATH 指系统 chromium；CI 里装好了就直接用
-const CHROMIUM = process.env.CHROMIUM_PATH || (existsSync(chromium.executablePath()) ? undefined : null);
+/**
+ * 浏览器怎么选：本机没装 playwright 自带浏览器时用 CHROMIUM_PATH 指系统 chromium；
+ * CI 里必须走 `channel: 'chromium'`——新版 Playwright 的 headless 默认起
+ * chromium-headless-shell，那个壳不支持扩展，chrome://extensions 也是空的。
+ */
+const CHROMIUM = process.env.CHROMIUM_PATH || (existsSync(chromium.executablePath()) ? 'channel' : null);
 
 /**
  * 扩展的整页长截只有真浏览器 + 真扩展环境能验：popup 要调 chrome.tabs.captureVisibleTab。
@@ -35,7 +39,7 @@ test.describe('浏览器扩展整页长截', () => {
 
     const ctx = await chromium.launchPersistentContext('', {
       headless: true,
-      executablePath: CHROMIUM,
+      ...(CHROMIUM === 'channel' ? { channel: 'chromium' } : { executablePath: CHROMIUM as string }),
       viewport: { width: 900, height: 700 },
       args: [`--disable-extensions-except=${extCopy}`, `--load-extension=${extCopy}`],
     });

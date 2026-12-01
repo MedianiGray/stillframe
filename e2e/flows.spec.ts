@@ -614,7 +614,8 @@ test('长图：导入多屏（网页端不装扩展也能拼）', async ({ page 
   await page.setViewportSize({ width: 900, height: 700 });
   const shots: { name: string; mimeType: string; buffer: Buffer }[] = [];
   for (const [i, y] of [0, 525, 1050].entries()) {
-    await page.goto(`data:text/html;charset=utf-8,${encodeURIComponent(tall)}`);
+    // 用 setContent 而不是 data: URL：有的浏览器/CI 组合会拦顶层 data: 导航
+    await page.setContent(tall);
     await page.evaluate((yy) => window.scrollTo(0, yy), y);
     await page.waitForTimeout(120);
     shots.push({ name: `screen-${i + 1}.png`, mimeType: 'image/png', buffer: await page.screenshot() });

@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const id = process.argv[2];
+const ctx = await chromium.launchPersistentContext('', { executablePath: '/usr/local/bin/chromium', headless: true });
+const page = await ctx.newPage();
+await page.goto(`https://github.com/MedianiGray/stillframe/actions/runs/${id}`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(3500);
+const text = await page.evaluate(() => document.body.innerText);
+const wf = text.match(/(ci|pages)\.yml/)?.[1] ?? '?';
+const status = text.match(/Status ([A-Za-z]+)/)?.[1] ?? '?';
+const duration = text.match(/Total duration ([0-9ms ]+)/)?.[1] ?? '?';
+const jobs = [...text.matchAll(/(Web|E2E|Desktop|Recorder|Android|Windows)[^\n]{0,40}/g)].slice(0, 8).map((m) => m[0].trim());
+console.log({ id, wf, status, duration, done: /completed/i.test(text) });
+console.log(jobs.join(' | '));
+await ctx.close();
