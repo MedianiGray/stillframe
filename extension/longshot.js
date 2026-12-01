@@ -112,6 +112,63 @@
   }
 
   /**
+   * 量固定底栏：cookie 横幅、客服按钮、悬浮播放条这类贴在视口底部的东西，每屏都在，
+   * 纯拼接会在每屏交界处各留一条。识别方式与吸顶对称——所有帧从底部往上同一行长得
+   * 一模一样且带内容，就是固定的底栏，拼接时从末帧之外的帧底部切掉。
+   */
+  function detectFixedBottom(signatures, options) {
+    const opts = options || {};
+    if (!signatures.length) return 0;
+    const rows = signatures[0].rows;
+    const cap = Math.max(0, Math.min(rows - 1, Math.round((opts.maxRatio ?? 0.3) * rows)));
+    const tol = opts.tolerance ?? 8;
+    const same = (r) => {
+      for (let i = 1; i < signatures.length; i += 1) {
+        const a = signatures[0];
+        const b = signatures[i];
+        for (let c = 0; c < COLS; c += 1) {
+          if (Math.abs(a.values[r * COLS + c] - b.values[r * COLS + c]) > tol) return false;
+        }
+      }
+      return true;
+    };
+    let band = 0;
+    for (let k = 0; k < cap; k += 1) {
+      if (!same(rows - 1 - k)) break;
+      band = k + 1;
+    }
+    if (!band) return 0;
+
+    // 光看"帧帧相同"分不出两种东西：真正的固定底栏，和页面底部的纯色留白。
+    // 判据是颜色——底栏的颜色与页面底色不同；留白的颜色就是底色。
+    // 底色取候选区以外平坦行里出现最多的一档（页面正文底色通常占绝对多数），
+    // 取不到再退一步用候选区上方最近的一条平坦行。
+    const hist = new Map();
+    for (let r = 0; r < rows - band; r += 1) {
+      if (signatures[0].spread[r] >= 1.5) continue;
+      const bucket = Math.round(rowMean(signatures[0], r) / 10);
+      hist.set(bucket, (hist.get(bucket) ?? 0) + 1);
+    }
+    let bestBucket = null;
+    let bestCount = 0;
+    for (const [bucket, count] of hist) {
+      if (count > bestCount) { bestBucket = bucket; bestCount = count; }
+    }
+    let bg = bestBucket === null ? -1 : bestBucket * 10;
+    if (bg < 0) {
+      for (let r = rows - band - 1; r >= Math.max(0, rows - band - 120); r -= 1) {
+        if (signatures[0].spread[r] < 1.5) { bg = rowMean(signatures[0], r); break; }
+      }
+    }
+    if (bg >= 0) {
+      const inside = rowMean(signatures[0], rows - band);
+      const matchesBg = Math.abs(inside - bg) < 14;
+      if (matchesBg) return 0;
+    }
+    return band;
+  }
+
+  /**
    * 找相邻两帧的重叠：把上一帧尾部与下一帧头部对齐，在 hint 附近搜一段。
    * hint 是"按滚动步长推算的重叠像素"，搜索半径默认取视口高度的 12%。
    */
@@ -125,7 +182,9 @@
     const height = sigPrev.rows;
     // 下一帧的顶部可能是被固定的头部，比较时要从它下面开始，否则拿 header 去对正文必然对不上
     const top = Math.max(0, Math.min(height - 1, Math.round(opts.top ?? 0)));
-    const usable = height - top;
+    // 固定底栏每屏都长一样，拿它参与比对会制造"假重叠"；比较区间从底栏上面开始
+    const bottom = Math.max(0, Math.min(height - top - 1, Math.round(opts.bottom ?? 0)));
+    const usable = height - top - bottom;
     const minOverlap = Math.max(1, Math.round((opts.minOverlap ?? 0.08) * usable));
     const maxOverlap = Math.min(usable, Math.round((opts.maxOverlap ?? 0.92) * usable));
     const hint = Math.max(minOverlap, Math.min(maxOverlap, Math.round(opts.hint ?? usable * 0.25)));
@@ -139,7 +198,8 @@
     let best = { overlap: 0, score: Infinity };
     const probe = (o) => {
       if (o < minOverlap || o > maxOverlap) return;
-      const diff = diffRows(sigPrev, sigNext, height - o, top, Math.min(o, sigNext.rows - top));
+      // 上一帧的尾巴取「底栏上方最后 o 行」，下一帧按 top 起对齐
+      const diff = diffRows(sigPrev, sigNext, height - bottom - o, top, Math.min(o, sigNext.rows - top - bottom));
       if (!Number.isFinite(diff.score)) return;
       if (diff.score < best.score) best = { overlap: o, score: diff.score };
     };
@@ -181,7 +241,9 @@
     let destY = 0;
     for (let i = 0; i < heights.length; i += 1) {
       const top = i === 0 ? 0 : Math.max(0, Math.min(Math.round(opts.top ?? 0), heights[i] - 1));
-      const usable = heights[i] - top;
+      // 只留一条：底栏在末帧照画（结果里贴着页尾出现一次），前面的帧都从底部切掉
+      const bottom = i === heights.length - 1 ? 0 : Math.max(0, Math.min(heights[i] - top - 1, Math.round(opts.bottom ?? 0)));
+      const usable = heights[i] - top - bottom;
       const overlap = i === 0 ? 0 : Math.max(0, Math.min(overlaps[i - 1] ?? 0, usable));
       const srcY = top + overlap;
       const srcH = usable - overlap;
@@ -196,6 +258,7 @@
     findOverlap,
     findOverlapSignatures,
     detectFixedTop,
+    detectFixedBottom,
     planScroll,
     stitchPlan,
     COLS,

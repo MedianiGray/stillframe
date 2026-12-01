@@ -11,14 +11,15 @@ type LongShotApi = {
   findOverlapSignatures: (
     a: unknown,
     b: unknown,
-    options?: { hint?: number; threshold?: number; radius?: number; top?: number },
+    options?: { hint?: number; threshold?: number; radius?: number; top?: number; bottom?: number },
   ) => { overlap: number; accepted: boolean };
   rowSignature: (image: { width: number; height: number; data: Uint8ClampedArray }) => unknown;
   detectFixedTop: (signatures: unknown[], options?: { maxRatio?: number; tolerance?: number }) => number;
+  detectFixedBottom: (signatures: unknown[], options?: { maxRatio?: number; tolerance?: number }) => number;
   stitchPlan: (
     heights: number[],
     overlaps: number[],
-    options?: { top?: number },
+    options?: { top?: number; bottom?: number },
   ) => { frames: { srcY: number; srcH: number; destY: number }[]; height: number };
 };
 
@@ -58,6 +59,36 @@ function withHeader(frame: { width: number; height: number; data: Uint8ClampedAr
       data[i] = 12;
       data[i + 1] = 34;
       data[i + 2] = 56;
+      data[i + 3] = 255;
+    }
+  }
+  return { width, height: frame.height, data };
+}
+
+/** 造一张"白底 + 每 30 行一条文字带"的文档页：底色占多数，方便验证底栏不被留白混淆。 */
+function docPage(totalRows: number, width = 120) {
+  const data = new Uint8ClampedArray(totalRows * width * 4);
+  for (let y = 0; y < totalRows; y += 1) {
+    const ink = y % 30 < 12;
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      const v = ink ? (x % 17 < 9 ? 40 : 250) : 250;
+      data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255;
+    }
+  }
+  return { width, data };
+}
+
+/** 把一帧的底部若干行涂成同一个固定底栏（cookie 条、客服按钮那种）。 */
+function withFooter(frame: { width: number; height: number; data: Uint8ClampedArray }, footerHeight: number) {
+  const width = frame.width;
+  const data = new Uint8ClampedArray(frame.data);
+  for (let y = frame.height - footerHeight; y < frame.height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      data[i] = 220;
+      data[i + 1] = 40;
+      data[i + 2] = 30;
       data[i + 3] = 255;
     }
   }
@@ -162,5 +193,56 @@ describe('整页长截的拼接计算', () => {
       [140, 160, 300],
     ]);
     expect(height).toBe(460);
+  });
+  it('固定底栏能识别出来，且只算真有内容的那一段', () => {
+    const page = docPage(600);
+    const frames = [0, 225, 450].map((y) => withFooter(slice(page, y, 300), 40));
+    const sigs = frames.map((frame) => api.rowSignature(frame));
+    expect(api.detectFixedBottom(sigs)).toBe(40);
+  });
+
+  it('页面底部只是留白时不会把留白当成固定底栏', () => {
+    // 真实情况是只有最后一屏的页尾有留白：这一带的像素与其他帧不同，
+    // 帧帧相同的前提不成立，也就不该被当成固定底栏切掉。
+    const page = docPage(800);
+    const frames = [0, 225, 450].map((y) => {
+      const frame = slice(page, y, 300);
+      if (y !== 450) return frame;
+      const data = new Uint8ClampedArray(frame.data);
+      for (let y2 = 240; y2 < 300; y2 += 1) {
+        for (let x = 0; x < frame.width; x += 1) {
+          const i = (y2 * frame.width + x) * 4;
+          data[i] = 250; data[i + 1] = 250; data[i + 2] = 250; data[i + 3] = 255;
+        }
+      }
+      return { width: frame.width, height: frame.height, data };
+    });
+    expect(api.detectFixedBottom(frames.map((frame) => api.rowSignature(frame)))).toBe(0);
+  });
+
+  it('带固定底栏的两屏量重叠时不拿底栏比对', () => {
+    const page = fakePage(500);
+    // 底栏占掉每帧最后 40 行，正文其实是前 260 行：prev 正文 = 全局 0–259，
+    // next 从全局 160 起，两屏正文重叠 100 行
+    const prev = withFooter(slice(page, 0, 300), 40);
+    const next = withFooter(slice(page, 160, 300), 40);
+    const found = api.findOverlapSignatures(api.rowSignature(prev), api.rowSignature(next), {
+      bottom: 40,
+      hint: 100,
+      radius: 60,
+      threshold: 6,
+    });
+    expect(found.accepted).toBe(true);
+    expect(Math.abs(found.overlap - 100)).toBeLessThanOrEqual(2);
+  });
+
+  it('拼接时底栏只在末帧照画，前面各帧从底部切掉', () => {
+    const { frames, height } = api.stitchPlan([300, 300, 180], [100, 80], { bottom: 40 });
+    expect(frames.map((f) => [f.srcY, f.srcH, f.destY])).toEqual([
+      [0, 260, 0],
+      [100, 160, 260],
+      [80, 100, 420],
+    ]);
+    expect(height).toBe(520);
   });
 });

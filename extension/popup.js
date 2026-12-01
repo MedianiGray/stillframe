@@ -257,7 +257,9 @@ async function longCapture() {
     // 抓到的像素尺寸可能不等于 CSS 尺寸（高分屏 / 系统缩放），把滚动量按实际比例折算
     const scale = viewPx / metrics.viewH;
     const fixedTop = LongShot.detectFixedTop(shots.map((s) => s.sig), { maxRatio: 0.28 });
-    const usable = viewPx - fixedTop;
+    // 固定底栏（cookie 横幅 / 客服按钮）也每屏都在，同样只留一条：前面各帧从底部切掉
+    const fixedBottom = LongShot.detectFixedBottom(shots.map((s) => s.sig), { maxRatio: 0.3 });
+    const usable = viewPx - fixedTop - fixedBottom;
 
     // 逐对算重叠：滚动步长已知，期望值就是「可见高度 - 这一屏往下滚了多少」
     const overlaps = [];
@@ -269,6 +271,7 @@ async function longCapture() {
       const expect = Math.max(1, usable - delta);
       const found = LongShot.findOverlapSignatures(shots[i - 1].sig, shots[i].sig, {
         top: fixedTop,
+        bottom: fixedBottom,
         hint: expect,
         radius: Math.max(16, Math.round(viewPx * 0.05)),
         threshold: 20,
@@ -282,7 +285,10 @@ async function longCapture() {
       }
     }
 
-    const stitch = LongShot.stitchPlan(shots.map((s) => s.height), overlaps, { top: fixedTop });
+    const stitch = LongShot.stitchPlan(shots.map((s) => s.height), overlaps, {
+      top: fixedTop,
+      bottom: fixedBottom,
+    });
     const out = document.createElement('canvas');
     out.width = shots[0].width;
     out.height = stitch.height;
@@ -304,7 +310,9 @@ async function longCapture() {
     draw();
     updateSelBox();
     setReady(true);
-    const fixedNote = fixedTop > 0 ? ` · 已跳过吸顶头部 ${fixedTop}px` : '';
+    const fixedNote =
+      (fixedTop > 0 ? ` · 已跳过吸顶头部 ${fixedTop}px` : '') +
+      (fixedBottom > 0 ? ` · 已跳过固定底栏 ${fixedBottom}px` : '');
     const guessNote = guessed ? ` · ${guessed} 处按滚动量推算（那段有动画或懒加载）` : '';
     hint(
       `整页长截完成：${out.width}×${out.height}${fixedNote}${guessNote}`,

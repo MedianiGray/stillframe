@@ -138,6 +138,24 @@ test.describe('浏览器扩展整页长截', () => {
     expect(blueRows).toBeLessThanOrEqual(70);
   });
 
+  test('固定底栏（cookie 横幅一类的）只在结果里留一条', async () => {
+    const paragraphs = Array.from(
+      { length: 60 },
+      (_, i) => `<p style="margin:0;padding:14px 0;font:16px/1.5 sans-serif">第 ${i + 1} 段：带固定底栏的正文。</p>`,
+    ).join('');
+    const footer = `<footer style="position:fixed;inset:auto 0 0;height:60px;background:rgb(220,40,30);color:#fff;font:14px/60px sans-serif;padding-left:12px">本站使用 Cookie · 我知道了</footer>`;
+    const { hint, h, redRows, docH } = await runCapture(
+      `<!doctype html><meta charset="utf-8"><title>固定底栏</title><body style="margin:0;padding-bottom:60px">${paragraphs}${footer}</body>`,
+    );
+
+    expect(hint).toContain('已跳过固定底栏');
+    expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
+
+    // 底栏底色在结果最左一列只应出现约 60 行，而不是 60×5
+    expect(redRows).toBeGreaterThan(50);
+    expect(redRows).toBeLessThanOrEqual(70);
+  });
+
   test('高分屏（deviceScaleFactor 2）下高度仍然对得上', async () => {
     // 抓到的像素尺寸与 CSS 尺寸可能不同，滚动量要按实际比例折算，否则重叠会全判错
     const paragraphs = Array.from(
