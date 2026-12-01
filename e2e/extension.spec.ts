@@ -20,7 +20,7 @@ const CHROMIUM = process.env.CHROMIUM_PATH || (existsSync(chromium.executablePat
  * 注意：真机上扩展靠 activeTab 拿权限（点图标那一刻授权），测试里没有这个手势，
  * 所以把副本 manifest 换成 host_permissions——测的是抓帧与拼接逻辑，不是授权路径。
  */
-async function runCapture(html: string) {
+async function runCapture(html: string, options: { deviceScaleFactor?: number } = {}) {
   const work = await mkdtemp(join(tmpdir(), 'stillframe-ext-'));
   const extCopy = join(work, 'extension');
   await cp(EXT_DIR, extCopy, { recursive: true });
@@ -36,6 +36,7 @@ async function runCapture(html: string) {
     headless: true,
     ...(CHROMIUM === 'channel' ? { channel: 'chromium' } : { executablePath: CHROMIUM as string }),
     viewport: { width: 900, height: 700 },
+    deviceScaleFactor: options.deviceScaleFactor ?? 1,
     args: [`--disable-extensions-except=${extCopy}`, `--load-extension=${extCopy}`],
   });
 
@@ -132,5 +133,20 @@ test.describe('浏览器扩展整页长截', () => {
     }
     expect(headerRows).toBeGreaterThan(50);
     expect(headerRows).toBeLessThanOrEqual(70);
+  });
+
+  test('高分屏（deviceScaleFactor 2）下高度仍然对得上', async () => {
+    // 抓到的像素尺寸与 CSS 尺寸可能不同，滚动量要按实际比例折算，否则重叠会全判错
+    const paragraphs = Array.from(
+      { length: 60 },
+      (_, i) => `<p style="margin:0;padding:14px 0;font:16px/1.5 sans-serif">第 ${i + 1} 段：高分屏正文。</p>`,
+    ).join('');
+    const { hint, h, docH } = await runCapture(
+      `<!doctype html><meta charset="utf-8"><body style="margin:0">${paragraphs}</body>`,
+      { deviceScaleFactor: 2 },
+    );
+
+    expect(hint).not.toContain('没找到重叠');
+    expect(Math.abs(h - docH)).toBeLessThanOrEqual(2);
   });
 });

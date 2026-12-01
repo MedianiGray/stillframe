@@ -213,27 +213,32 @@ async function longCapture() {
       // 等页面把这一屏真正画出来：两帧 + 一点余量，滚动惯性也算在里面
       await new Promise((resolve) => setTimeout(resolve, 260));
       const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId ?? null, { format: 'png' });
-      const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
+      const blob = await (await fetch(dataUrl)).blob();
+      const bmp = await createImageBitmap(blob);
 
-      // 行签名只留 96 列，几十屏也就几 MB；原图先攒成 blob，最后一次性解码作画
+      // 位图用完就地释放：4K 屏一帧原始像素 33MB，24 帧全留着必然吃爆内存。
+      // 行签名只留 96 列（几十屏也就几 MB），原图攒成 PNG blob，拼的时候再逐张解码。
       const probe = document.createElement('canvas');
       probe.width = bmp.width;
       probe.height = bmp.height;
       probe.getContext('2d').drawImage(bmp, 0, 0);
       const pixels = probe.getContext('2d').getImageData(0, 0, bmp.width, bmp.height);
-      shots.push({ bmp, sig: LongShot.rowSignature(pixels), blob: await canvasBlob(probe) });
+      shots.push({ width: bmp.width, height: bmp.height, sig: LongShot.rowSignature(pixels), blob });
+      bmp.close?.();
       hint(`正在拼接 · 第 ${i + 1}/${total} 屏`);
     }
 
     // 吸顶导航每屏都在，先认出它有多高：第二屏起跳掉，结果里只留一条
-    const viewPx = shots[0].bmp.height;
+    const viewPx = shots[0].height;
+    // 抓到的像素尺寸可能不等于 CSS 尺寸（高分屏 / 系统缩放），把滚动量按实际比例折算
+    const scale = viewPx / metrics.viewH;
     const fixedTop = LongShot.detectFixedTop(shots.map((s) => s.sig), { maxRatio: 0.28 });
     const usable = viewPx - fixedTop;
 
     // 逐对算重叠：滚动步长已知，期望值就是「可见高度 - 这一屏往下滚了多少」
     const overlaps = [];
     for (let i = 1; i < shots.length; i += 1) {
-      const delta = Math.max(0, plan.positions[i] - plan.positions[i - 1]);
+      const delta = Math.max(0, Math.round((plan.positions[i] - plan.positions[i - 1]) * scale));
       const expect = Math.max(1, usable - delta);
       const found = LongShot.findOverlapSignatures(shots[i - 1].sig, shots[i].sig, {
         top: fixedTop,
@@ -244,16 +249,19 @@ async function longCapture() {
       overlaps.push(found.accepted ? found.overlap : 0);
     }
 
-    const stitch = LongShot.stitchPlan(shots.map((s) => s.bmp.height), overlaps, { top: fixedTop });
+    const stitch = LongShot.stitchPlan(shots.map((s) => s.height), overlaps, { top: fixedTop });
     const out = document.createElement('canvas');
-    out.width = shots[0].bmp.width;
+    out.width = shots[0].width;
     out.height = stitch.height;
     const ctx = out.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, out.width, out.height);
     for (const frame of stitch.frames) {
       const shot = shots[frame.index];
-      ctx.drawImage(shot.bmp, 0, frame.srcY, out.width, frame.srcH, 0, frame.destY, out.width, frame.srcH);
+      // 一张一张解码、画完就放，峰值内存 = 一张原图而不是全部
+      const bmp = await createImageBitmap(shot.blob);
+      ctx.drawImage(bmp, 0, frame.srcY, out.width, frame.srcH, 0, frame.destY, out.width, frame.srcH);
+      bmp.close?.();
     }
 
     const bitmap = await createImageBitmap(out);
