@@ -92,7 +92,7 @@
 | G10 | 性能与内存 | 大图与长图场景保持可用 | 已量到基线（壳 + WebView2 全部子孙进程 Working Set 合计，`tools/mem-sampler.ps1` + `tools/mem-probe.mjs`）：空载 342.8 MB；把 3840×2160 PNG 送进编辑台，**修复前峰值 1061.4 MB**（其中 WebView2 1031.4、壳 30.0），**去掉整图 `toDataURL` 预览、改为画布直绘后峰值 624.0 MB**（降 41%）。同一把尺子已推广到另外两处：截图遮罩的整屏冻结帧（原每次开始截图都编一次整屏 PNG）与翻译面板左栏预览，均改为画布直绘（这部分省的是「开截图那一下」的瞬时峰值，未重新量数）。仍高于 400 MB 目标，剩余大头是 4K 原图 + 全尺寸标注层与合成器瓦片；脏矩形/分块拼接仍未做。补充两刀：标注层改按「显示尺寸 × dpr」建画布（`setTransform` 映射回图片坐标，导出仍走全尺寸 `compose()`），干净重开壳复测空闲 351 MB、4K 峰值 **620.1 MB**、4K 增量 **270 MB**（上一轮同口径 281 MB）——峰值几乎不动，省的是常驻显存与合成器瓦片 | P1 |
 | G11 | 工程化 | 不适用 | Rust 单测 8 条（`cargo test --lib`，含同名连拍不覆盖、60 帧 MP4 可播）、前端单测 93 条（13 个文件）、Playwright E2E 11 条、桌面壳自检 11/11（浮窗 14/14、贴图 11/11）、扩展端到端一条（截真页→框选→剪贴板/下载/送编辑台→编辑台 Ctrl+V）；CI 五个 job（Web / E2E / Desktop cargo check / Recorder 编码 / Android assembleDebug）每次推送都跑，其中安卓 `assembleDebug` 与桌面 `cargo check` 都是硬判据（曾挂 `continue-on-error` 让失败被记成 success：安卓掩盖 4 个 Kotlin 编译错误、桌面掩盖 Linux 上麦克风函数的 E0425；前者修掉，后者补 `#[cfg(not(windows))]` 空实现，run `46214752132` 起两端真绿，安卓工件 `app-debug.apk` 13.4 MB）；免编译自检三支（`android-precheck.mjs`、`extension-check.mjs`、`ci-audit.mjs` 防遮蔽）。错误文案统一走 `src/lib/errors.ts` 的 `errText`，桌面壳 `Err(String)` 不再被 `instanceof Error` 判断吞掉（录屏「一帧都没录到」这类真因能直出）。界面中英双语已做两层：骨架（顶栏/导航/五个模式卡/设置语言开关）与取字、译屏两个面板的标题、按钮、空态、占位、状态枚举、数量单位；录屏、长图、编辑台与各类 toast 当时仍中文；此后逐批补齐，现已到「界面文案全部走字典」：编辑台（含 `aria-label`/`alt`/占位符）、贴图卡片、取字面板、图库、设置页、采集工作台全部双语；仍保留中文的只有 `intent` 的内容类型标签与 `glossary` 的「原词,译词」格式示例——那是匹配依据与语法示例，翻成英文会直接坏掉功能；其间补了 QQ 文案双语层：`QQ_TEXT_EN` 与 `QQ_TEXT` 同键一一对应（50 键，`colorInfo` 同形豁免），`qqText`/`useQqText` 按语言取值，编辑台工具栏、编辑台主提示、框选浮层、录屏面板的 QQ 文案已随语言切换（中文逐字未动，E2E 断言仍稳）；长图面板自有文案（22 条，含 `{px}`/`{n}` 占位符）也进了字典，`t()` 旁边补 `tp(key, vars)` 与 `useT()`，占位符两套名字必须对齐（有测试盯）；录屏面板 32 条自有文案（工具名/声音状态/录制统计/路径复制）与译屏面板的 toast 也进了字典。至此五个模式面板的中文都走字典；随后下探到库层：设置页整页（标题/分区/选项/说明/关于，含 `版本 {v}`、`JPEG 质量 {q}%`、`取消「{name}」` 这类带变量文案）、采集工作台 39 条（授权提示/框选提示/平台差异/热键）、`save`（保存结果六种说法）、`storage`（图库六种失败）、`capture`、`desktop`、`image`、`recorder`、`stitch`、`autosave`、`autoscroll` 的错误文案，以及 `translate` 的接口报错与 `ocr` 的语言包进度，全部改走 `t()/tp()`（单测 93→97） | P2 |
 | G12 | 浏览器内入口 | 不适用（QQ 只有桌面端） | 已补 MV3 插件：截当前标签页可视区、图上拖框、复制 / 存 PNG / 送编辑台（经剪贴板 + 页面 `Ctrl+V`）；全页滚动拼接不做 | P2 |
-| G13 | 桌面端专业化 | 不适用 | 已补：单实例（重复启动只激活已有主窗）、托盘常驻与关窗进托盘、开机自启（HKCU Run，设置面板可开关）、版本与关于（读宿主真实版本）、崩溃日志（panic hook 落盘）、托盘构建隔离到线程且失败可降级、多屏抓帧与录制坐标（虚拟桌面 + 输出匹配 + 前端 origin 贯通）、覆盖层跟随鼠标所在屏（`enter_overlay(display)` 全屏到该屏、退出按记录还原，`--overlay-probe` 已验）。正式安装包已出（CI `windows-installer` job 打 NSIS，`Stillframe_0.4.0_x64-setup.exe` 41.3 MB（含 FFmpeg），本机装/跑/卸往返验过；**包内 FFmpeg 已随包装到 `binaries\ffmpeg.exe`**，见 5.15；只剩代码签名） | P2 |
+| G13 | 桌面端专业化 | 不适用 | 已补：单实例（重复启动只激活已有主窗）、托盘常驻与关窗进托盘、开机自启（HKCU Run，设置面板可开关）、版本与关于（读宿主真实版本）、崩溃日志（panic hook 落盘）、托盘构建隔离到线程且失败可降级、多屏抓帧与录制坐标（虚拟桌面 + 输出匹配 + 前端 origin 贯通）、覆盖层跟随鼠标所在屏（`enter_overlay(display)` 全屏到该屏、退出按记录还原，`--overlay-probe` 已验）。正式安装包已出（CI `windows-installer` job 打 NSIS，`Stillframe_0.4.0_x64-setup.exe` 41.3 MB（含 FFmpeg），本机装/跑/卸往返验过；**包内 FFmpeg 已随包装到 `binaries\ffmpeg.exe`**，见 5.15；签名通道已接（见 5.31 与 `docs/SIGNING.md`），待账号申请） | P2 |
 
 其中三项是升级主线。G1 决定长截图能否真正替代 QQ；G2 决定录屏是否可交付；G3 决定“自动保存”是否名副其实。其余项按版本节奏补齐。
 
@@ -759,6 +759,30 @@
 **顺带把流水线补硬**：给 `release.yml` 与 `ci.yml` 的 FFmpeg 步骤加断言——下载到的 `ffmpeg.exe` 小于 50MB 就 `throw`（官方 essentials 约 110MB，阈值留足余量）；`release.yml` 在打包后加一步 `Assert bundle exists`，没产出 exe 就直接红。理由是这类失败特别阴：tauri 打包不会因为少了个资源文件而报错，包照样出得来，坏的是用户机器上的功能。
 
 **README 同步**：补了安装位置说明——`C:\Program Files\Stillframe\`，可执行文件叫 `stillframe-desktop.exe`（沿用 Cargo 包名，开始菜单显示的是 `Stillframe`），并提醒 `binaries\` 与 `tessdata\` 不要单独删。
+
+### 5.31 代码签名：把路线、判据和流水线先落地，账号留给人
+
+**背景**：G13 只剩「代码签名」这一项。这件事的坑不在代码，在**买什么、能不能自动化**。
+
+**三条硬事实（都查过官方页面，不是听来的）**
+1. CA/Browser 论坛 2023 年起要求 OV/EV 代码签名证书的私钥放进硬件模块，实体令牌不可导出。所以「买 OV 证书丢进 CI 自动签」不成立——CI 拿不到私钥。要用 CI 就只能是云签或基金会代签。
+2. Azure Artifact Signing（原 Trusted Signing）约 $9.99/月、无令牌，但**地域限制**：组织限美/加/欧盟/英；**个人开发者只限美/加**。中国内地个人走不通。
+3. Certum 的 OSS 证书 €25 起（卡片版）/ €49（云版，净价），限个人、非商业；SignPath Foundation 对符合条件的 OSS 免费，签出来的主体是 `SignPath Foundation` 而不是本人。
+
+**选型**：先申请 SignPath 的 OSS 计划（免费、私钥在其 HSM、有官方 GitHub Action、审核对象是公开仓库＋OSI 许可＋持续维护＋无闭源组件，本仓库四条都满足）。备选 Certum 云签。
+
+**代码侧已落地**
+- `tools/pe-signature.mjs`：纯函数读 PE 头数据目录索引 4（证书表）。没签名时该字段恒为 0；`certSize ≤ 8` 的填充按未签名算。
+- `tools/signature-check.mjs`：CLI。三种状态分明——没签名退出 2、有签名但证书校验不过退出 1、有签名退出 0；「链校验不到」不算失败（Windows runner 没有 osslsigncode，链本来就无从验，能判的是签名在不在）。`--expect signed|unsigned` 供 CI 用。
+- `tests/pe-signature.test.ts` 5 条：人手拼的最小 PE 头（PE32/PE32+、证书表 0/8/1528 字节、截断文件），钉住偏移量。这套判据一旦写错，脚本会对任何文件都说「没签名」，而 CI 对这个错误是静默的。
+- `.github/workflows/release.yml` 增可选签名段：上传未签名工件 → SignPath 签 → 覆盖回 bundle → **判签名（配了签名却出裸包即红）** → 才算哈希 → 发布说明按签名与否自动分版 → 发 Release。顺序是故意的：签名会改字节，哈希必须在签名后算。未配 `SIGNPATH_API_TOKEN` 时整段跳过，构建照旧出未签名包（用 job 级 `env` 承接 secret 判断，因为 `secrets` 不能直接进 step 的 `if`）。
+
+**验证（这一轮真跑过）**
+- 线上 `Stillframe_0.4.0_x64-setup.exe`（未签名）：脚本读 `offset=0 size=0`，退出 2；`--expect signed` 退出 1。
+- 用 openssl 自签一张测试证书，`osslsigncode sign` 出一份 `signed.exe`：证书表 `offset=41316080 size=1528`，链不可信退出 1，加 `--allow-untrusted` 退出 0，`--expect unsigned` 退出 1——四种口径全对。
+- 单测 137 条全绿（新增 5 条）。
+
+**留给人的两步**（实名与授权不代做）：SignPath 官网填表申请 → 装 SignPath GitHub App、建策略与产物配置、加两个 secret。步骤、材料、四个 slug 的含义与验证命令写在 `docs/SIGNING.md`。
 
 ## 6 质量与验收
 

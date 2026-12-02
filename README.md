@@ -93,7 +93,7 @@ npm run typecheck  # tsc --noEmit
 
 **不想自己编**：直接到 [Releases](https://github.com/MedianiGray/stillframe/releases/latest) 下载最新的 `Stillframe_*_x64-setup.exe`，双击装完就能用——全局热键、贴图置顶、截图前自动隐藏自身窗口这些「常驻」能力只有装了桌面版才有；网页版每次截图都要在「共享屏幕」里重新选一次来源。安装包自带 FFmpeg，新机器不用另装。
 
-安装包**没有做代码签名**，Windows 首次运行会弹 SmartScreen 蓝框：点「更多信息 → 仍要运行」。下载后可用同页的 `SHA256SUMS.txt` 核对哈希（`Get-FileHash .\Stillframe_*_x64-setup.exe`）。安装包由 `.github/workflows/release.yml` 在打 `v*` 标签时自动构建并挂出，与 CI 里 NSIS 作业同一套步骤，不是手工上传的产物。
+当前这版安装包**还没有代码签名**，Windows 首次运行会弹 SmartScreen 蓝框：点「更多信息 → 仍要运行」。签名通道已经接好（可选段，未配凭证时自动跳过），三条路线、材料与验证方法见 [docs/SIGNING.md](docs/SIGNING.md)。下载后可用同页的 `SHA256SUMS.txt` 核对哈希（`Get-FileHash .\Stillframe_*_x64-setup.exe`）。安装包由 `.github/workflows/release.yml` 在打 `v*` 标签时自动构建并挂出，与 CI 里 NSIS 作业同一套步骤，不是手工上传的产物。
 
 装完在 `C:\Program Files\Stillframe\`，可执行文件叫 `stillframe-desktop.exe`（名字沿用的是 Cargo 包名），同目录还有 `binaries\ffmpeg.exe` 与 `tessdata\`——录屏和离线取字都靠这两样，别单独删。开始菜单里的名字是「Stillframe」。
 
