@@ -787,6 +787,31 @@
 
 **留给人的两步**（实名与授权不代做）：SignPath 官网填表申请 → 装 SignPath GitHub App、建策略与产物配置、加两个 secret。步骤、材料、四个 slug 的含义与验证命令写在 `docs/SIGNING.md`。
 
+### 5.32 在真 Windows 上把 Release 包装一遍：签名判据、载荷、启动、录屏、卸载
+
+**为什么补这一刀**：§5.30 是在 Linux 上拆包看载荷，§5.31 是本机自签对判据做正反验证。两者都没回答「**从 Release 下载的这份包，在真 Windows 上装得上、跑得起来吗**」。这一轮本机 Windows（PowerShell 5.1，WebView2 runtime 158.0.4370.45 已装）上补全了这条闭环。
+
+**可核事实（全部现场跑出）**
+
+| 项 | 结果 |
+| --- | --- |
+| 下载校验 | 41,316,073 字节，`sha256 = 12a7d1cb…dd1d4f4`，与 Release 页和 `SHA256SUMS.txt` 一致 |
+| 系统口径签名 | `Get-AuthenticodeSignature` → `NotSigned`，`SignerCertificate` 为空——与 `tools/signature-check.mjs` 的「证书表 offset=0 size=0」完全对上（PE 判据与 Windows 官方 API 互证） |
+| 静默安装 | `setup.exe /S /D=C:\sf-verify\app`，退出码 0 |
+| 载荷落地 | `stillframe-desktop.exe` 10,656,256 / `binaries\ffmpeg.exe` 110,590,976 / `tessdata\chi_sim` 1,730,011 + `eng` 1,984,273 / `uninstall.exe` 80,961，四个大小与 §5.30 的 7z 清单逐字节相同 |
+| 版本资源 | `ProductName=Stillframe`、`ProductVersion=0.4.0`、`FileDescription=Stillframe` |
+| 启动 | 进程存活，`MainWindowTitle = "Stillframe / 定格"`；截图里看到的就是 §5.28 瘦身后的待机页，且「窗口截图」下拉列出了真实窗口（说明枚举宿主窗口这条链在真机上是通的） |
+| 关窗进托盘 | `CloseMainWindow()` 后进程仍在（pid 未变），符合「关窗不退出」的设计 |
+| 录屏探针 | `--record-probe=C:\sf-verify\rec.mp4:5 --probe-rect=0,0,640,360` 退出码 0；日志 `frames=150 seconds=5 fps=28.6 dropped=0 write_avg_ms=2 grab_avg_ms=6 repeats=7 backend=dxgi+h264_qsv` |
+| 成片复核 | 自带 ffmpeg 读 `rec.mp4`：h264 High / yuv420p / 640×360 / 30fps，**时长正好 5.00s**，29,367 字节 |
+| 卸载 | `uninstall.exe /S` 退出码 0，安装目录已消失；`%TEMP%\sf-verify` 与 `C:\sf-verify` 已清干净 |
+
+**这一刀顺带证明的两件事**
+1. **硬件编码真的用上了**：`backend=dxgi+h264_qsv` 说明这台机器的抓帧走 DXGI、编码走 Intel Quick Sync，不是软编兜底；5 秒 150 帧、丢帧 0。
+2. **发布包与本地验收包是同一套行为**：`stillframe-desktop.exe` 与早前本机 build 的大小差几 KB，但版本资源、启动标题、托盘语义一致。
+
+**仍未验**（都要人手在界面上点，或需要多屏/声卡环境）：全局热键被占用时的点名提示、托盘左键唤回、界面内「截图这个窗口 → 标注台」这条交互、「录屏带麦克风/系统声」、多显示器坐标。这些不是代码问题，是「需要一个人坐在屏幕前点」的问题。
+
 ## 6 质量与验收
 
 ### 6.1 单元测试
