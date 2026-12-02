@@ -781,6 +781,9 @@
 - 线上 `Stillframe_0.4.0_x64-setup.exe`（未签名）：脚本读 `offset=0 size=0`，退出 2；`--expect signed` 退出 1。
 - 用 openssl 自签一张测试证书，`osslsigncode sign` 出一份 `signed.exe`：证书表 `offset=41316080 size=1528`，链不可信退出 1，加 `--allow-untrusted` 退出 0，`--expect unsigned` 退出 1——四种口径全对。
 - 单测 137 条全绿（新增 5 条）。
+- 用 `vtmp-2` 验证标签把整条 Release 流水线真跑了一遍（发布步骤对 `vtmp-*` 与手动 dispatch 是不发的，免得堆同名重复发布）：4m18s 全绿，「判签名 → 发布说明 → 发布」这三步都跑通了。
+
+**踩到的一个坑（记下来别再犯）**：第一次用 `vtmp-1` 跑，判签名那一步被记成失败，尽管脚本判据本身没错——pwsh 默认拿**最后一个原生命令的退出码**当整个 step 的退出码，而判据在「未签名」时正常返回 2。判据内部处理了 2、也没 `throw`，step 还是红。修法是在这一步末尾显式 `exit 0`。这条同样适用于任何「调用外部 CLI 且允许非零退出」的 pwsh step。
 
 **留给人的两步**（实名与授权不代做）：SignPath 官网填表申请 → 装 SignPath GitHub App、建策略与产物配置、加两个 secret。步骤、材料、四个 slug 的含义与验证命令写在 `docs/SIGNING.md`。
 
