@@ -42,10 +42,20 @@ jobs:
           Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP "ffmpeg") -Force
           $exe = Get-ChildItem (Join-Path $env:RUNNER_TEMP "ffmpeg") -Recurse -Filter ffmpeg.exe | Select-Object -First 1
           Copy-Item $exe.FullName (Join-Path $dir "ffmpeg.exe")
-          Get-Item (Join-Path $dir "ffmpeg.exe") | Select-Object Name, Length
+          $item = Get-Item (Join-Path $dir "ffmpeg.exe")
+          $item | Select-Object Name, Length
+          # 硬判据：下载失败时 tauri 仍能打包成功，只是安装包里少了 ffmpeg（录屏要哑火），
+          # 那种失败只在用户机器上才暴露。官方 essentials 的 ffmpeg.exe 约 110MB，阈值取 50MB。
+          if ($item.Length -lt 50MB) { throw "ffmpeg.exe 只有 $($item.Length) 字节，像是下载/解压没成功" }
       - name: Bundle NSIS
         working-directory: desktop
         run: cargo tauri build --bundles nsis --config tauri.build.json
+      - name: Assert bundle exists
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem desktop/target/release/bundle/nsis/*.exe
+          if (-not $exe) { throw "没有产出 NSIS 安装包" }
+          $exe | Select-Object Name, Length
       - name: Checksum
         shell: pwsh
         run: |

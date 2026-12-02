@@ -169,7 +169,9 @@ jobs:
           Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP "ffmpeg") -Force
           $exe = Get-ChildItem (Join-Path $env:RUNNER_TEMP "ffmpeg") -Recurse -Filter ffmpeg.exe | Select-Object -First 1
           Copy-Item $exe.FullName (Join-Path $dir "ffmpeg.exe")
-          Get-Item (Join-Path $dir "ffmpeg.exe") | Select-Object Name, Length
+          $item = Get-Item (Join-Path $dir "ffmpeg.exe")
+          $item | Select-Object Name, Length
+          if ($item.Length -lt 50MB) { throw "ffmpeg.exe 只有 $($item.Length) 字节，像是下载/解压没成功" }
           & (Join-Path $dir "ffmpeg.exe") -version | Select-Object -First 1
       - name: Bundle NSIS
         working-directory: desktop

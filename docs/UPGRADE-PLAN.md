@@ -740,6 +740,26 @@
 
 **留档的区别**：这一点与 Windows 本机上早前那个 `Stillframe_0.4.0_x64-setup.exe`（41,323,110 字节）不是同一份二进制——CI 环境的 rustc 版本与打包时间不同，大小会差几 KB。能用同一个版本号，但校验和必然不同，所以对外只认 Release 上那份。
 
+### 5.30 把 Release 上的安装包拆开看：包里到底有什么
+
+**为什么还要拆**：§5.29 只证明了「能下、哈希对得上、是 NSIS 包」，但没证明**包里的东西是全的**。安装包缺了 FFmpeg 一样能装成功，故障要到用户第一次录屏才现形；语言包缺了取字就得联网，等于离线承诺作废。云主机上没有 Windows，跑不了安装程序，但 NSIS 是 LZMA 固实压缩的归档，`7z` 能直接列目录并解出载荷（云主机预装里没有 7z，`apt-get install p7zip-full` 补的）。
+
+**拆出来的载荷（v0.4.0，41,316,073 字节 → 解出 123,084,231 字节 / 11 个文件）**
+
+| 载荷 | 大小 | 说明 |
+| --- | --- | --- |
+| `stillframe-desktop.exe` | 10,656,256 | `PE32+ executable (GUI) x86-64`；内含 UTF-16 的 `Stillframe` 与版本串 `0.4.0`，与 `tauri.conf.json` 一致 |
+| `binaries/ffmpeg.exe` | 110,590,976 | `PE32+ executable (console) x86-64`；字节数与 Windows 本机验收时用的那份完全相同，说明 CI 拉的是同一个 gyan.dev essentials 构建 |
+| `tessdata/chi_sim.traineddata.gz` | 1,730,011 | 中文离线取字 |
+| `tessdata/eng.traineddata.gz` | 1,984,273 | 英文离线取字 |
+| `$PLUGINSDIR/*.dll`、`modern-wizard.bmp` | 约 120 KB | NSIS 向导与 Tauri 安装钩子（`nsis_tauri_utils.dll`），不是应用逻辑 |
+
+**这组文件对得上代码里的解析顺序**：`desktop/src/lib.rs` 的 `resolve_ffmpeg` 是「exe 同目录 → `binaries/`」，安装后 `binaries/ffmpeg.exe` 正好在同目录的子文件夹里；`tessdata/` 与桌面板 `loadGzBase64` 读的相对目录一致。也就是说「装完不配置也能录屏、断网也能取字」这两个承诺，载荷层面是成立的（运行行为仍需 Windows 真机确认）。
+
+**顺带把流水线补硬**：给 `release.yml` 与 `ci.yml` 的 FFmpeg 步骤加断言——下载到的 `ffmpeg.exe` 小于 50MB 就 `throw`（官方 essentials 约 110MB，阈值留足余量）；`release.yml` 在打包后加一步 `Assert bundle exists`，没产出 exe 就直接红。理由是这类失败特别阴：tauri 打包不会因为少了个资源文件而报错，包照样出得来，坏的是用户机器上的功能。
+
+**README 同步**：补了安装位置说明——`C:\Program Files\Stillframe\`，可执行文件叫 `stillframe-desktop.exe`（沿用 Cargo 包名，开始菜单显示的是 `Stillframe`），并提醒 `binaries\` 与 `tessdata\` 不要单独删。
+
 ## 6 质量与验收
 
 ### 6.1 单元测试
