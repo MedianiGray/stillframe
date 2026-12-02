@@ -117,6 +117,9 @@ jobs:
             throw "安装包有签名但校验不过（退出码 $code），不发这种包"
           }
           if ($env:SIGN_ENABLED -eq "true" -and $code -ne 0) { throw "配了签名但产物没签上，停下" }
+          # 「有签名但没签名」是新常态：未配 SignPath 时脚本返回 2，而 pwsh 默认拿最后一个原生命令的
+          # 退出码当整个 step 的退出码——不清零的话，判据跑通了这一步照样红（Release #2 就是这么红的）。
+          exit 0
       - name: Checksum
         shell: pwsh
         run: |
