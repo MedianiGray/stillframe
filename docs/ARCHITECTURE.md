@@ -103,7 +103,7 @@ win_audio WASAPI 环回(系统声) ──► WAV(混音格式) ┘   0/1/2 轨
 | `read_tessdata` | `lang` | base64 字符串 | 读取随壳内置的 gz 语言包，离线取字零网络 |
 | `self_rect` | — | `{x,y,width,height}` | 自身窗口的屏幕矩形（物理像素）；自动滚动据此判断会不会把自己拍进长图 |
 | `pin_image` | `dataUrl`, `width?`, `height?` | — | 按原图比例开置顶贴图窗口（上限 20 张） |
-| `save_png` | `dataUrl`, `suggestedName` | 保存路径 | 系统保存对话框 |
+| `save_png` | `dataUrl`, `suggestedName` | 保存路径 | 系统保存对话框；按 `suggestedName` 的扩展名给过滤器与标签（`.png`/`.webm`/`.md`/`.stillframe`…），是所有「用户挑位置保存」的公共出口 |
 | `write_shot` | `dataUrl`, `suggestedName` | 落盘路径 | 静默写入 `图片/Stillframe`，供自动保存 |
 | `scroll_at` | `x`, `y`, `notches` | — | 向目标窗口注入竖向滚轮，光标用完即复位（自动滚动长截图用） |
 | `start_recording` | `rect?`, `fps?`, `ffmpeg?`, `mic?`, `system?` | 即将写入的 MP4 路径 | 起抓帧线程 + FFmpeg；`rect` 为全屏冻结图坐标，缺省录整屏；`mic` / `system` 默认 `false`，为 `true` 时分别另起 FFmpeg 录麦克风 WAV、WASAPI 环回录系统声 WAV（设备打不开则静默退回，两路可同时） |
@@ -115,5 +115,7 @@ win_audio WASAPI 环回(系统声) ──► WAV(混音格式) ┘   0/1/2 轨
 | `list_windows` | — | `[{title, id}]` | 窗口列表（选区吸附/指定窗口截图） |
 
 保存策略（`src/lib/save.ts`）：桌面端手动保存走 `save_png`、自动保存走 `write_shot`；Android 两端都走 `Bridge.savePng`（相册，无弹窗）；网页端优先写已授权目录，未授权时手动保存退回下载、自动保存直接放弃。
+
+**不要直接调 `downloadBlob`**：桌面壳的 WebView2 在 wry 里没有接 `DownloadStarting`，`<a download download>` 只会触发一次下载事件然后什么都不落盘（真机上就是「点了没反应」）。凡是用户按下去想拿到文件的地方（图库导出、单张下载、长图保存、录屏下载、取字导 Markdown）都必须走 `saveBlob(blob, name, 'manual')`，由它按宿主分流；`downloadBlob` 只作为 `saveBlob` 在网页端的兜底实现。
 
 新增命令时同步改三处：`src/lib/desktop.ts`、`desktop/src/lib.rs`、`android/.../Bridge.kt`。

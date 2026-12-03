@@ -45,7 +45,7 @@ cargo tauri icon icons/icon.png
 | `capture_screen` | 抓主显示器整屏 → `data:image/png;base64,...`。**不触发系统授权弹窗** |
 | `capture_window` | 按 `list_windows` 的 id 抓指定窗口整窗（含被遮挡部分）。窗口最小化时直接报错，不给黑图 |
 | `pin_image` | 开无边框置顶窗口贴图，加载 `pin.html` 并通过 `eval` 注入图像 |
-| `save_png` | 系统保存对话框 → 写盘，返回最终路径 |
+| `save_png` | 系统保存对话框 → 写盘，返回最终路径。按建议文件名的扩展名给过滤器（`.png`/`.webm`/`.md`/`.stillframe`），是桌面端所有「用户挑位置保存」的公共出口 |
 | `write_shot` | 静默写入 `%USERPROFILE%\Pictures\Stillframe`，命名 `stillframe-YYYYMMDD-HHMMSS.png`，不弹框 |
 | `list_windows` | 遍历可见窗口，返回 `{id, title, app, width, height}` |
 | `hide_self` / `show_self` | 截图前收起 / 拍完恢复，对应 QQ 截图里的「隐藏当前窗口」 |

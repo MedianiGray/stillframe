@@ -12,17 +12,17 @@
  *   node tools\shell-archive-check.mjs --archive=C:\path\to\qa.stillframe
  *
  * 环境变量：
- *   SF_DOWNLOAD_DIR  导出文件应出现的目录，默认 %USERPROFILE%\Downloads
- *   SF_OUT_DIR       截图与日志目录，默认 I:\Temp
+ *   SF_OUT_DIR  截图与日志目录，默认 I:\Temp
+ *
+ * 注意：导出这一步会弹系统「另存为」对话框（桌面壳里保存一律走系统框），
+ * 所以脚本只验「点下去确实进了保存流程」，不代点对话框——对话框截图与落盘
+ * 由人工看一眼，见 docs/UPGRADE-PLAN.md §5.35。
  */
 import { chromium } from 'playwright';
-import { existsSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const ENDPOINT = 'http://127.0.0.1:9223';
 const OUT_DIR = process.env.SF_OUT_DIR || 'I:\\Temp';
-const DOWNLOAD_DIR = process.env.SF_DOWNLOAD_DIR || join(homedir(), 'Downloads');
 const LOG = process.env.SF_LOG || `${OUT_DIR}\\sf-archive-check.log`;
 const argOf = (name) => {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
@@ -92,30 +92,45 @@ for (let i = 0; i < 20; i += 1) {
 }
 const importText = messages[0] || '';
 const importOk = /已导入|Imported/.test(importText) && !/失败|Failed|不是/.test(importText);
-const after = await page.locator('img[alt=""]').count();
 step('导入归档给出结果提示', importOk, importText || `没有找到导入提示（页内 p 元素 ${await page.locator('p').count()} 个）`);
-step('图库里出现可预览的缩略图', after > before || after > 0, `${before} → ${after} 张`);
 
-// 3) 导出：点按钮，等文件出现在下载目录
-const existing = new Set(
-  existsSync(DOWNLOAD_DIR) ? readdirSync(DOWNLOAD_DIR).filter((n) => n.endsWith('.stillframe')) : [],
-);
-await page.getByTestId('lib-export').click();
-let exported = null;
-for (let i = 0; i < 20 && !exported; i += 1) {
-  await page.waitForTimeout(500);
-  if (!existsSync(DOWNLOAD_DIR)) continue;
-  const fresh = readdirSync(DOWNLOAD_DIR)
-    .filter((n) => n.endsWith('.stillframe') && !existing.has(n))
-    .map((n) => ({ n, at: statSync(join(DOWNLOAD_DIR, n)).mtimeMs }))
-    .sort((a, b) => b.at - a.at);
-  if (fresh.length) exported = fresh[0].n;
+// 2b) 打开详情：卡片缩略图只在归档里带了 thumb 时才渲染，导入回来的多半没有，
+// 所以不看缩略图，直接开详情看 <img>——它读的是 IndexedDB 里的 blob，
+// 能显示就说明 ZIP 解出来的字节是活的，不只是写进了一条元数据。
+const card = page.getByRole('button', { name: /查看这一张|Open this one/ }).first();
+let detailOk = false;
+let detailText = '';
+if (await card.count()) {
+  await card.click();
+  try {
+    await page.locator('img[src^="blob:"]').first().waitFor({ state: 'visible', timeout: 10_000 });
+    detailOk = true;
+    detailText = await page
+      .locator('span.font-mono')
+      .filter({ hasText: /IMAGE|VIDEO/ })
+      .first()
+      .innerText();
+  } catch {
+    detailText = '详情里没有出现 blob: 图片';
+  }
+} else {
+  detailText = '图库里没有可打开的卡片';
 }
-step(
-  '导出归档落到了下载目录',
-  Boolean(exported),
-  exported ? `${exported}（${statSync(join(DOWNLOAD_DIR, exported)).size} B）` : `10 秒内 ${DOWNLOAD_DIR} 没有新 .stillframe`,
-);
+step('导入的条目能在详情里解开显示', detailOk, detailText);
+
+// 详情是整块遮罩，不关掉后面点不到工具栏
+if (detailOk) {
+  await page.getByRole('button', { name: /^关闭$|^Close$/ }).first().click();
+  await page.locator('img[src^="blob:"]').first().waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
+}
+
+// 3) 导出：桌面壳会弹系统保存框（WebView2 下载没人接，所以走 save_png）。
+// 自动化不替人点对话框，只看「按下去之后流程有没有走起来」：按钮进 busy 即说明
+// 已经进到保存这一步；随后由外面发 Esc 取消，按钮应恢复可点。
+await page.getByTestId('lib-export').click();
+await page.waitForTimeout(1500);
+const busy = await page.getByTestId('lib-export').isDisabled();
+step('点导出后进入保存流程（按钮转 busy）', busy, busy ? '保存对话框应在屏幕上' : '按钮没进 busy，可能没走到保存');
 
 await page.screenshot({ path: `${OUT_DIR}\\sf-archive-check.png` }).catch(() => {});
 const failed = rows.filter((r) => !r.pass).length;

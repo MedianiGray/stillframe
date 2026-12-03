@@ -1,5 +1,22 @@
 # 变更记录
 
+## v0.4.1 第四十批：真机验收找回「保存不出文件」，桌面端保存统一走系统框（2026-12-03）
+- 本轮把前两批（归档、自由变换）搬到 Windows 真机闭环：装 0.4.0 安装包、带 CDP 接壳里的页面跑归档验收。**导入顺利、「已导入 1 项」，导出点了没反应**——下载目录、应用数据目录、`I:\Temp` 三处都没有新文件。
+- 定位：单独在页面里 `a.click()` 一个 blob 链接，Playwright 的 `download` 事件**能收到**（文件名正确）但磁盘空手。根因是 WebView2 的 `DownloadStarting` 在 wry 里没有处理函数，下载既不落盘也不弹框，静默消失。浏览器里同样的代码是好的，所以网页端、E2E、上一轮验收全绿——只有在壳里才暴露。
+- 反证：同一页面用 CDP `Browser.setDownloadBehavior` 指定目录后，探针文件正常落盘，说明下载链路本身通，缺的只是壳侧处理。
+- 修法不接管下载事件（那要改壳配置、给每条路径配目录），而是把「用户按下去要拿到文件」的动作统一收敛到已有的 `saveBlob(blob, name, 'manual')`：桌面弹系统保存框，网页端仍退回浏览器下载。
+- `save_png` 从「只写 PNG」改成按建议文件名的扩展名给过滤器与标签（`.png`→PNG 图片、`.webm`→WebM 视频、`.md`→Markdown 文件、`.stillframe`→Stillframe 归档，其余按大写扩展名兜底）；命令名保留，避免动 Android 桥与文档里一整排引用。新增 `safe_file_name`：只取文件名部分并替换 Windows 非法字符，塞路径不会把对话框初始目录带走。
+- 五处直连 `downloadBlob` 的调用改走保存出口：图库整库导出、图库单张下载、长截图保存、录屏下载、取字导 Markdown。图库导出拿到路径时提示「已导出 N 项 → 路径」（新增 `libExportedTo` 中英）。
+- 新增 `tools/shell-archive-check.mjs`：CDP 接壳，走真实 UI 验「导入 → 打开详情看 blob 图 → 点导出进入保存流程」，失败时打印壳里吐出的原话，不是脚本自己的猜测。`tools/` 与 `docs/ARCHITECTURE.md` 都写明：以后新增保存入口不要直连 `downloadBlob`。
+- 版本提到 **0.4.1**（package.json / package-lock / Cargo.toml / tauri.conf.json 同步），新安装包不再与已发布的 0.4.0 同名。
+- 真机验收（`bdf3622`，run `47051618233`，工件 `Stillframe_0.4.1_x64-setup.exe` 41,315,839 B，sha256 `C232B5F9F281D67C7950573EE8C8686BAF383C229477CE7035D1C3DC27C0079A`，装到 `I:\ProgramFiles\Stillframe`）：
+  - `shell-selfcheck` **11/11**（`app_info 0.4.1`、`hotkey_status` 5 条 0 条备用、`ffmpeg_status` 指向安装目录 `binaries/ffmpeg.exe` 9.1、`capture_screen 593536 B`、`capture_window 469898 B`、`write_shot` 落盘）。
+  - `shell-archive-check` **4/4**：进图库、导入给出「已导入 1 项」、详情里解出 `blob:` 图片、点导出进入保存流程。
+  - 保存框实测：标题「另存为」，文件名 `stillframe-20261203-1451.stillframe`，类型「Stillframe 归档 (*.stillframe)」；按保存后落盘 `I:\Users\35342\Documents\stillframe-20261203-1451.stillframe` **58,194 B**，逐条复读：`manifest.json`（method 0、297 B、CRC OK、utf8 位标）与 `media/qa1.png`（method 0、57,671 B、CRC OK），manifest 里 `app=stillframe format=1 items=1 id=qa1 960x540`。**导入导出已成闭环**。
+  - 热键被占：另起进程抢下 `Ctrl+Alt+S` 后重启壳，`hotkey_status` 变成 `snap → Ctrl+Shift+S (fallback)`，其余四条仍 primary；顶栏条带直接说「主键被其他程序占着，已自动改用备用键位：截图 Ctrl+Shift+S，按这组就能直接开拍」。释放后重启回到 5 条 primary。
+- 类型与单测：`npx tsc --noEmit` 干净、`npm test` **160 条 / 18 文件**全绿、`cargo check` 通过（仅既存 3 条 Windows 抓屏 warning）、build `main-B8jZQFTs.js` 374.66 kB / gzip 122.96 kB。
+- 已知限制：桌面端保存一律弹系统框，没有「记住上次目录」；归档经 base64 过 IPC 会多占一份内存（50 KB 无感，百 MB 级未测）；`ffmpeg_status` 冷启动首次可能超 8 秒探针预算（第二次 11/11，属 ffmpeg 首启被杀软扫描）。
+
 ## v0.4 第三十九批：标注图层顺序与自由变换（缩放 / 旋转）（2026-12-03）
 - 补掉路线图里最后一项不依赖真机的前端工程：标注的「先画被后画盖住」此前无解，画错只能删了重画；图歪了也没法摆正。这一批给标注加了自由变换与层序。
 - 旋转按「外挂角度」实现：`Annotation` 增加可选 `rotate`（度），绕**未旋转时**的外框中心转，几何坐标不动。这样角度随时能改回 0，撤销栈里只是改了一个字段，不是删掉重画。绘制（预览与导出共用 `drawAnnotations`）与命中（`hitAnnotation` 先把指针反向转回局部坐标）吃的是同一套变换，画出来的和点得着的永远一致。
