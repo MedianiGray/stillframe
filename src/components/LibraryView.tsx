@@ -1,7 +1,8 @@
 import { errText } from '../lib/errors';
-import { useCallback, useEffect, useState } from 'react';
-import { Copy, Download, Trash2, X } from 'lucide-react';
-import { getShot, listShots, deleteShot, clearShots } from '../lib/storage';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Copy, Download, Package, Trash2, Upload, X } from 'lucide-react';
+import { getShot, listShots, deleteShot, clearShots, putShot } from '../lib/storage';
+import { archiveName, buildArchiveAsync, readArchive } from '../lib/archive';
 import { copyBlobToClipboard, downloadBlob, timestampName } from '../lib/image';
 import type { ShotMeta, ShotRecord } from '../lib/types';
 import { useToast } from './Toasts';
@@ -30,6 +31,9 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
   // 这里补一个更朴素的口径：按类型筛 + 按取字内容/日期搜。
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | ShotMeta['kind']>('all');
+  // 导入/导出都要把整库的 blob 读一遍，慢的时候按钮得锁住，不然连点两下会打两份。
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -56,6 +60,45 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
   const open = async (id: string) => {
     const record = await getShot(id);
     if (record) setSelected(record);
+  };
+
+  const exportAll = async () => {
+    if (items.length === 0) return;
+    setBusy(true);
+    try {
+      const records: ShotRecord[] = [];
+      for (const item of items) {
+        const record = await getShot(item.id);
+        if (record) records.push(record);
+      }
+      const blob = await buildArchiveAsync(records);
+      downloadBlob(blob, archiveName());
+      toast(tt('libExported', { n: records.length }), 'ok');
+    } catch (error) {
+      toast(errText(error, tt('libExportFailed')), 'warn');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const importFile = async (file: File) => {
+    setBusy(true);
+    try {
+      const { shots, missing } = await readArchive(file);
+      for (const shot of shots) await putShot(shot);
+      setSelected(null);
+      await load();
+      toast(
+        missing > 0
+          ? tt('libImportedPartial', { n: shots.length, m: missing })
+          : tt('libImported', { n: shots.length }),
+        missing > 0 ? 'warn' : 'ok',
+      );
+    } catch (error) {
+      toast(errText(error, tt('libImportFailed')), 'warn');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const totalBytes = items.reduce((sum, item) => sum + item.bytes, 0);
@@ -103,6 +146,39 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
               {kind === 'all' ? tt('libFilterAll') : kind === 'image' ? tt('libFilterImage') : tt('libFilterVideo')}
             </button>
           ))}
+          <button
+            type="button"
+            className="btn !py-1.5 text-[12px]"
+            disabled={items.length === 0 || busy}
+            title={tt('libExport')}
+            data-testid="lib-export"
+            onClick={() => void exportAll()}
+          >
+            <Package size={13} /> {tt('libExport')}
+          </button>
+          <button
+            type="button"
+            className="btn !py-1.5 text-[12px]"
+            disabled={busy}
+            title={tt('libImportHint')}
+            data-testid="lib-import"
+            onClick={() => fileRef.current?.click()}
+          >
+            <Upload size={13} /> {tt('libImport')}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".stillframe,application/zip"
+            className="hidden"
+            data-testid="lib-import-file"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              // 清空 value，同一个文件连着选两次也会再触发一次 onChange。
+              event.target.value = '';
+              if (file) void importFile(file);
+            }}
+          />
           <button
             type="button"
             className="btn !py-1.5 text-[12px]"

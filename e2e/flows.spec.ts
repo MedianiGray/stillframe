@@ -564,6 +564,44 @@ test('图库：类型筛选与搜索能筛空，卡片上能直接删掉一张',
   await expect(page.getByText('还没有存下来的画面')).toBeVisible();
 });
 
+/**
+ * 归档往返：导出 → 清空 → 导回。
+ * 这条用例的重点不是"按钮能点"，而是导出的 .stillframe 真的能被自己读回来，
+ * 且图库里又出现一张能预览的图（blob 没在 ZIP 里丢掉）。
+ */
+test('图库：导出 .stillframe 归档，清空后能原样导回来', async ({ page }, testInfo) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await openSample(page, '截图', '捕捉台 · 截图');
+  await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 40_000 });
+
+  const saving = page.waitForEvent('download', { timeout: 30_000 });
+  await page.locator('button[title="保存 Ctrl+S"]').click();
+  await saving;
+
+  await page.getByRole('button', { name: '图库', exact: true }).click();
+  await expect(page.getByTestId('lib-export')).toBeEnabled();
+
+  const exported = page.waitForEvent('download', { timeout: 30_000 });
+  await page.getByTestId('lib-export').click();
+  const archive = await exported;
+  expect(archive.suggestedFilename()).toMatch(/^stillframe-\d{8}-\d{4}\.stillframe$/);
+  const archivePath = testInfo.outputPath('library.stillframe');
+  await archive.saveAs(archivePath);
+
+  // 清空要过 window.confirm
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: '清空', exact: true }).click();
+  await expect(page.getByText('还没有存下来的画面')).toBeVisible({ timeout: 15_000 });
+
+  await page.getByTestId('lib-import-file').setInputFiles(archivePath);
+  await expect(page.getByText('已导入 1 项')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('img[alt=""]').first()).toBeVisible();
+
+  // 导回来的那条要能打开预览，说明 blob 是活的而不是空壳
+  await page.getByRole('button', { name: '查看这一张' }).first().click();
+  await expect(page.getByRole('button', { name: '删除这一项', exact: true })).toBeVisible();
+});
+
 /** 取字结果的三条出口之一：存进图库要带着原文，导出 Markdown 要真的下下来。 */
 test('取字结果：存档带原文，导出 Markdown 能落文件', async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });

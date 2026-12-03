@@ -1,5 +1,15 @@
 # 变更记录
 
+## v0.4 第三十八批：图库归档 `.stillframe`，攒下的截图能带走了（2026-12-03）
+- 补上路线图里唯一一个纯前端、不需要真机就能验的未完成项：图库整库导出/导入 `.stillframe` 归档。此前截图与录屏只活在 IndexedDB 里，换机、重装、清浏览器数据一次全没，想单独带走两张也没有出口。
+- 格式：一个**不压缩的 ZIP**，装 `manifest.json`（`app`/`format`/`exportedAt`/`items`）与 `media/<id>.<ext>`。不用黑盒自造容器，是因为用户拿系统自带解压软件就能打开看一眼；写入一律 method 0，PNG/WebM 本来就压过，再 deflate 只烧 CPU；读取额外支持 method 8（`DecompressionStream('deflate-raw')`），别人用压缩工具重打包过也能读。
+- 自己写 376 行（`src/lib/archive.ts`）而不引 ZIP 库：只用到打包与解包，一个 CRC32 表加两段文件头解析就够，省 30KB 体积与一条长期升级义务。条目名带 UTF-8 位标（0x0800），中文名在解压工具里不乱码。
+- 安全口径按「外部文件不可信」处理：只认 `media/<id>.<ext>`，`id` 必须匹配 `[A-Za-z0-9_-]{1,64}`，带 `..`、反斜杠、绝对路径的条目在解析层丢弃；逐条校验 CRC32 与长度，单条坏掉记 `missing` 而不是整包失败——一张坏图不该拖垮另外九十九张。
+- 拒绝口径分六种各有文案：非 ZIP、`app` 不是 `stillframe`、`format` 比应用新、缺 `items`、缺 `manifest.json`、一条可导入的都没有。不合并成一句「导入失败」。
+- UI：图库工具栏加「导出归档 / 导入归档」，隐藏 file input 收 `.stillframe` 与 `application/zip`；导入导出期间按钮锁住防连点；清空 value 让同一个文件能连着选两次。导入按 `id` 覆盖，同一条以归档为准。
+- 验收：`tests/archive.test.ts` 6 条全过（往返、路径穿越丢弃、deflate-raw 读取、三类拒绝、空归档、归档名）；单测 **143 条（17 文件）**；`npx tsc --noEmit` 干净；E2E **34 条全绿**（新增「导出 .stillframe 归档，清空后能原样导回来」：文件名匹配 `stillframe-YYYYMMDD-HHmm.stillframe`，清空后导回 1 项、缩略图可见、详情抽屉能开）；build `main-DQQ--GzF.js` 370.26 kB / gzip 121.32 kB（+7.9 kB / +3.0 kB）。
+- 已知限制写进 `docs/UPGRADE-PLAN.md` §5.33：导入不做去重协商、不提示「这条已存在」；归档里存 `thumb` 的 dataURL 原文会占一部分体积（换取导入后不重算）；`id` 由时间戳加随机后缀，跨设备撞号概率可忽略但不为零。
+
 ## v0.4 第三十七批：安装包自带 FFmpeg（新机器零配置可录屏）（2026-11-30）
 - 交付面补最后一刀：Windows 安装包现在自带一份 FFmpeg，装好即能录屏，不再要求用户先装 FFmpeg 或配 PATH。CI 的 `windows-installer` job 在打 NSIS 前下载 gyan.dev 的 `ffmpeg-release-essentials.zip`（9.1），解出 `ffmpeg.exe` 放进 `desktop/binaries/`；`tauri.conf.json` 的资源从 `binaries/ffmpeg.exe` 改成通配 `binaries/*`，装好后落在 `<安装目录>\binaries\ffmpeg.exe`。
 - 为什么改通配：写死文件路径时，没下载 FFmpeg 的环境在**编译期校验 bundle.resources** 就报错——第一次推送（`6449f6d`）installer 绿、`cargo check` 红。目录里常驻一份 `binaries/README.md` 兜底，资源永远解析得到；CI 再把 110.6 MB 的 `ffmpeg.exe` 填进去。

@@ -43,7 +43,7 @@
 | 屏幕翻译 | 原文/译文双栏；支持 OpenAI 兼容接口、DeepL、LibreTranslate 三种 provider |
 | 贴图钉屏 | 截图钉在屏幕上，可拖拽、等比缩放、可关闭（桌面壳内为真·置顶窗口）；上限 20 张，贴满后工具栏「钉在桌面上」置灰并提示先关掉多余的 |
 | 自动保存 | File System Access 直写指定目录；不支持时降级为逐次下载 |
-| 图库 | IndexedDB 本地保存截图与录屏，缩略图网格 + 详情抽屉 |
+| 图库 | IndexedDB 本地保存截图与录屏，缩略图网格 + 详情抽屉，整库导出/导入 `.stillframe` 归档（便携、可跨机迁移） |
 | 隐藏当前窗口 | 桌面壳通过系统接口在截图前收起自身窗口，避免把自己拍进去 |
 | 全局热键 | 桌面壳注册系统级快捷键；被其他截图工具占用时会在界面顶部点名「哪组键没抢到」并指向替代入口；网页端受浏览器限制，无全局热键 |
 | 快捷浮窗 | 桌面壳的一条置顶动作条（截图/长图/录屏/取字/译屏），`Ctrl+Alt+Q` 呼出，主窗最小化也能用 |
@@ -148,11 +148,11 @@ Android 壳用 `WebView` 加载 `assets/www/index.html` 并注入 `AndroidBridge
 ```bash
 # 1) 前端：类型、单测、构建
 npx tsc --noEmit
-npx vitest run tests        # 8 个文件 64 条
+npx vitest run tests        # 17 个文件 143 条
 npm run build
 
 # 2) 网页端端到端（要能起 24118 的静态服务，脚本会复用）
-npx playwright test --workers=1 --reporter=list    # 6 条：标注保存→图库 / 取字 / 贴图 / 粘贴 / 模式切换 / 设置
+npx playwright test --workers=1 --reporter=list    # 34 条：标注保存→图库 / 归档往返 / 取字（含长图分块）/ 贴图 / 粘贴 / 双语 / 扩展整页长截
 
 # 3) 桌面壳：带调试端口启动后接管真机窗口
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9223'
@@ -215,6 +215,7 @@ stillframe/
 │     ├─ ocr.ts              # tesseract.js worker 单例
 │     ├─ translate.ts        # 三种翻译 provider
 │     ├─ storage.ts          # IndexedDB 图库
+│     ├─ archive.ts          # .stillframe 归档（自带 ZIP 读写 + CRC32）
 │     ├─ autosave.ts         # File System Access 自动保存
 │     ├─ desktop.ts          # Tauri 宿主探测与命令桥
 │     └─ image.ts / settings.ts / types.ts
@@ -357,7 +358,9 @@ OCR 用 tesseract.js 的单例 worker，换语言时 terminate 重建，避免 w
 - [ ] v1.0 发布（第 15–20 周）：三端安装包、界面双语（顶栏 / 导航 / 五个模式卡 / 设置语言开关 / 取字与译屏面板全部文案已可切；录屏、长图、编辑台仍中文）、性能与测试基线（Windows NSIS 安装包已由 CI 的 `windows-installer` job 产出 `Stillframe_0.4.0_x64-setup.exe`（7.95 MB），本机静默安装 → 启动 → 卸载全链路验过；未代码签名）
 - [ ] 标注支持图层顺序与自由变换
 - [x] OCR 引擎与语言包内置、离线可用，语言包目录可改填自托管地址
-- [ ] 图库导入/导出 `.stillframe` 归档
+- [x] 图库导入/导出 `.stillframe` 归档（ZIP 明文：`manifest.json` + `media/<id>.<ext>`；导出一律不压缩，
+  导入额外认 deflate-raw 并逐条校验 CRC32；只认 `media/` 下的合法 id，带 `..` / 反斜杠 / 绝对路径的条目在解析层丢弃；
+  一张坏图记 `missing` 不拖垮整包。同 id 以归档为准覆盖。见 `src/lib/archive.ts` 与 `tests/archive.test.ts`）
 
 ## 贡献
 
