@@ -1,5 +1,15 @@
 # 变更记录
 
+## v0.4.1 第四十二批：英文模式收尾，漏翻变成两条硬判据（2026-12-03）
+- 路线图上「界面双语」一直写着「录屏、长图、编辑台仍中文」。真去扫源码才发现这句话早就不准了——剩下漏翻的只有七八处，都在分支里，平时点不到：长图「选区内是一块纯色」、录屏「无法开始录制 / 停止录制失败」、取字「复制失败」与导出文件的 `取字-` 前缀、截图铺屏失败的三句（`窗口没能自动亮回来：` / `隐藏窗口失败：` / `没能铺满屏幕，改为窗口内框选：`）、归档解析的十条报错、保存时「无法读取图像数据」、以及切到英文后第一句出现的「设置已保存」。
+- 「设置已保存」这条是真 bug，不是漏译：`onSave(draft)` 之后才重渲染，而 toast 文案在点击那一刻已经按旧语言算好了。改成按 `draft.lang` 取文案——刚把界面切成英文的人，不该先看到一句中文。
+- 上述全部走词典（新增 20 条：`scrollFlatRegion`、`fileOcrPrefix`、`cwShowFailed` / `cwHideFailed` / `cwFullscreenFailed`、`arcBadCentral` / `arcBadLocal` / `arcUnsupportedMethod` / `arcBadCrc` / `arcNotArchive` / `arcNoManifest` / `arcBadManifest` / `arcNotStillframe` / `arcTooNew` / `arcNoItems` / `arcEmpty` 等，中英各一份）；`archive.ts` 的报错改为 `t()` / `tp()` 现取，测试里原先按中文断言的正则一条没改，仍然通过。
+- 两条判据，一条管「写进去的」、一条管「渲染出来的」：
+  - `tests/i18n-coverage.test.ts`：扫 `src/**` 的中文字面量，去掉注释与 `console.*` 后必须为空；白名单只登记四类数据（词典本体、QQ 规格表、判读结果的双语标签表、语言名），每条写明理由，且白名单里的文件不存在也算失败。同一行自带 `en:` 的双语数据行自动放过。
+  - `e2e/i18n-en.spec.ts`：设置里切英文并保存，然后按侧栏顺序把设置 / 截图 / 长图 / 录屏 / 取字 / 译屏 / 图库七个视图走一遍，断言 `body` 可见文本里没有汉字（只留「日本語」这类本族写法）。
+- 验收：`npx tsc --noEmit` 干净；`npm test` **162 条 / 19 文件**全绿（新增 2 条覆盖判据）；E2E 整轮 **36 条**全绿（1.8 分钟，新增英文扫描 1 条）；`npm run build` 产出 `main-BTUaQzZF.js` 376.32 kB / gzip 122.95 kB；安卓 assets 同步 13 文件 11.6 MB、`android-precheck` 全绿。
+- 顺手纠正两处文档漂移：`i18n.ts` 头部“录屏/长图/编辑台仍中文”的范围说明、README 已知限制里“标注还不能拖拽微调”（第三十九批之后编辑台早就能拖动、缩放、旋转、调层序，只有录屏条上那套是落笔即固定）。
+
 ## v0.4.1 第四十一批：版本号一处改全，CI 自检把「漏改安卓」这道口子补死（2026-12-03）
 - 上一批推上去之后 CI 直接红：run `47051490209`（`bdf3622`）的安卓 job 在静态自检第 5 步停下，原文 `FAIL versionName 与 package.json 不同步 — 0.4.0 vs 0.4.1`，`Process completed with exit code 1`。也就是说 0.4.1 的桌面包发出去了，安卓壳还停在 0.4.0。
 - 根因是手改版本时漏了一处：0.4.1 只改了 `package.json` / `package-lock.json`（两处）/ `desktop/Cargo.toml` / `desktop/tauri.conf.json`，`android/app/build.gradle.kts`（`versionName` 与 `versionCode`）没跟。这类漏改不报错，只会在装机的两台设备上显示成同一版本。

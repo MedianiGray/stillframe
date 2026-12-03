@@ -1,10 +1,14 @@
 /**
  * 界面语言：中文（默认）与英文。
  *
- * 范围先说清楚：界面骨架（左侧导航、五个模式的标题与说明、页面标题与副标题、
- * 图库/设置入口、设置面板的语言开关）+ 取字与译屏两个面板的标题、按钮、空态、
- * 数量单位、占位符都已覆盖。录屏、长图、编辑台与各类 toast 仍是中文，
- * 属于下一步的活。
+ * 范围：整块界面都走这里——导航、五个模式的标题与说明、五个面板的标题/按钮/空态/
+ * 数量单位/占位符、图库与设置、编辑台、各类 toast、以及归档解析与保存失败的报错。
+ * 不走的只有两类：QQ 规格表里的滤镜/工具名（`qqspec.ts` 自带 ZH/EN 两份）与语言名本身
+ * （「日本語」这类按本族写法显示，属数据不属文案）。
+ *
+ * 这条边界有判据兜着：`tests/i18n-coverage.test.ts` 扫源码里漏翻的中文字面量，
+ * `e2e/i18n-en.spec.ts` 把界面切成英文后逐视图断言页面上没有汉字。前者管「写进去的」，
+ * 后者管「渲染出来的」。
  *
  * 为什么不把字符串散在各组件里：`t()` 走一个模块级小 store，
  * 语言一变所有订阅组件一起重渲染，不用把 lang 一路当 props 传。
@@ -188,13 +192,11 @@ const ZH = {
   srcSystem: '系统声',
   recordStartNative: '开始录制（原生 30 帧，采{src}）',
   recordStartNativeSilent: '开始录制（原生 30 帧，无声）',
-  recordStartFailed: '无法开始录制',
   recordStartWebAudio: '开始录制，已收录声音',
   recordStartWebSilent: '开始录制（无声）',
   recordNoResult: '没有拿到录制结果',
   recordDropNote: '，补 {n} 帧',
   recordDoneStats: '录制完成：{s} 秒，内容 {fps} 帧/秒{dropped}{backend}',
-  recordStopFailed: '停止录制失败',
   recordDone: '录制完成',
   recordAutosaveDenied: '自动保存目录未授权，视频只存在图库里',
   recordSavedToLibrary: '已存入图库',
@@ -222,7 +224,6 @@ const ZH = {
   tpCopied: '已复制',
   tpCopyFailed: '复制失败',
   tpGlossaryCleared: '已清空术语表',
-  saveReadFailed: '无法读取图像数据',
   saveSystemFailed: '系统保存失败',
   saveDirNotAllowed: '自动保存目录未授权',
   saveTo: '已保存到 {path}',
@@ -425,7 +426,6 @@ const ZH = {
   ocrFailHint: '识别失败，可能是语言包下载失败',
   ocrLogFail: '[ocr] 识别失败',
   ocrCopiedText: '已复制文字',
-  ocrCopyFailed: '复制失败，请手动选中',
   ocrSourceName: '本地识别 · stillframe',
   ocrExportMd: '已导出 Markdown · {n} 段',
   ocrSavedToLib: '已连同识别文本存入图库',
@@ -485,6 +485,27 @@ const ZH = {
   recDownload: '下载',
   scrollSize: '{w} × {h} · {n} 屏',
   scrollOverlap: '重叠 {px}px',
+  // —— 收尾（第四十二批）：这几处原先写死在组件与 lib 里，英文模式下会漏出中文 ——
+  scrollFlatRegion: '选区内是一块纯色，没有可拼接的内容：确认目标窗口落在选区里，或换一块区域再试',
+  cwShowFailed: '窗口没能自动亮回来：{detail}',
+  cwHideFailed: '隐藏窗口失败：{detail}',
+  cwFullscreenFailed: '没能铺满屏幕，改为窗口内框选：{detail}',
+  recordStartFailed: '无法开始录制',
+  recordStopFailed: '停止录制失败',
+  ocrCopyFailed: '复制失败，请手动选中',
+  fileOcrPrefix: '取字',
+  saveReadFailed: '无法读取图像数据',
+  arcBadCentral: '归档的目录区损坏（central directory）',
+  arcBadLocal: '归档的条目头损坏（local header）',
+  arcUnsupportedMethod: '不支持的压缩方式：{method}',
+  arcBadCrc: '条目校验和不符，归档可能已损坏',
+  arcNotArchive: '不是有效的归档文件',
+  arcNoManifest: '归档里没有 manifest.json',
+  arcBadManifest: 'manifest.json 不是合法 JSON',
+  arcNotStillframe: '不是 Stillframe 的归档',
+  arcTooNew: '归档版本比当前应用新，请升级后再导入',
+  arcNoItems: 'manifest 缺少 items',
+  arcEmpty: '归档里没有可导入的条目',
 };
 
 const EN: typeof ZH = {
@@ -880,6 +901,22 @@ const EN: typeof ZH = {
   recDownload: 'Download',
   scrollSize: '{w} × {h} · {n} screens',
   scrollOverlap: 'overlap {px}px',
+  scrollFlatRegion: 'The selection is one flat colour with nothing to stitch: make sure the target window sits inside it, or pick another area and try again',
+  cwShowFailed: 'The window did not come back on its own: {detail}',
+  cwHideFailed: 'Could not hide the window: {detail}',
+  cwFullscreenFailed: 'Could not fill the screen — falling back to in-window selection: {detail}',
+  fileOcrPrefix: 'ocr',
+  arcBadCentral: 'The archive directory (central directory) is damaged',
+  arcBadLocal: 'An archive entry header (local header) is damaged',
+  arcUnsupportedMethod: 'Unsupported compression method: {method}',
+  arcBadCrc: 'Entry checksum mismatch — the archive looks damaged',
+  arcNotArchive: 'Not a valid archive file',
+  arcNoManifest: 'The archive has no manifest.json',
+  arcBadManifest: 'manifest.json is not valid JSON',
+  arcNotStillframe: 'Not a Stillframe archive',
+  arcTooNew: 'The archive comes from a newer version — update the app first',
+  arcNoItems: 'manifest has no items array',
+  arcEmpty: 'The archive holds no importable items',
 };
 
 export type MessageKey = keyof typeof ZH;

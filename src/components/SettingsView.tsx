@@ -14,7 +14,7 @@ import {
   type HostInfo,
 } from '../lib/desktop';
 import { useToast } from './Toasts';
-import { useT, type MessageKey } from '../lib/i18n';
+import { tp, useT, type MessageKey } from '../lib/i18n';
 
 interface SettingsViewProps {
   settings: Settings;
@@ -84,7 +84,9 @@ export function SettingsView({ settings, onSave }: SettingsViewProps) {
             className="btn btn-accent"
             onClick={() => {
               onSave(draft);
-              toast(tt('setSaved'), 'ok');
+              // 这条 toast 要按「保存后的语言」出：刚把界面从中文切到英文的人，
+              // 不应该先看到一句「设置已保存」再看到英文界面。
+              toast(tp('setSaved', undefined, draft.lang), 'ok');
             }}
           >
             <Save size={14} /> {tt('setSave')}

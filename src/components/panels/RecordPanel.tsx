@@ -343,7 +343,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
       setRecording(true);
       toast(audio ? tt('recordStartWebAudio') : tt('recordStartWebSilent'), 'ok');
     } catch (error) {
-      toast(errText(error, '无法开始录制'), 'warn');
+      toast(errText(error, tt('recordStartFailed')), 'warn');
     }
   };
 
@@ -381,7 +381,7 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
       session.stop();
       toast(tt('recordDone'), 'ok');
     } catch (error) {
-      toast(errText(error, '停止录制失败'), 'warn');
+      toast(errText(error, tt('recordStopFailed')), 'warn');
     }
   };
 

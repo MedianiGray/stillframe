@@ -123,7 +123,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
     });
     const result = await saveBlob(
       new Blob([doc], { type: 'text/markdown;charset=utf-8' }),
-      timestampName('取字', 'md'),
+      timestampName(tt('fileOcrPrefix'), 'md'),
       'manual',
     );
     if (result.ok) toast(tt('ocrExportMd', { n: source.length }), 'ok');
@@ -334,7 +334,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
                 toast(tt('ocrCopiedCollapsed'), 'ok');
                 onClose();
               } catch {
-                toast('复制失败，请手动选中', 'warn');
+                toast(tt('ocrCopyFailed'), 'warn');
               }
             }}
           >

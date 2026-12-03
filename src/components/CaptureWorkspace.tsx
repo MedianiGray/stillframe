@@ -106,7 +106,7 @@ export function CaptureWorkspace({
       } catch (error) {
         if (attempt === 1) {
           toast(
-            `窗口没能自动亮回来：${errText(error, tt('cwTaskbarHint'))}`,
+            tt('cwShowFailed', { detail: errText(error, tt('cwTaskbarHint')) }),
             'warn',
           );
         } else {
@@ -125,7 +125,7 @@ export function CaptureWorkspace({
     try {
       await nativeHideSelf();
     } catch (error) {
-      toast(`隐藏窗口失败：${errText(error, tt('cwSelfInShot'))}`, 'warn');
+      toast(tt('cwHideFailed', { detail: errText(error, tt('cwSelfInShot')) }), 'warn');
     }
     await new Promise((resolve) => setTimeout(resolve, 180));
     // 看门狗：抓屏若卡住（DXGI 无响应），finally 永远不会跑到，窗口就会一直藏着
@@ -274,7 +274,7 @@ export function CaptureWorkspace({
       return display.id;
     } catch (error) {
       toast(
-        `没能铺满屏幕，改为窗口内框选：${errText(error, tt('cwReasonUnknown'))}`,
+        tt('cwFullscreenFailed', { detail: errText(error, tt('cwReasonUnknown')) }),
         'warn',
       );
       return undefined;

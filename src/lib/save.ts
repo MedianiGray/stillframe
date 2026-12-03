@@ -22,7 +22,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
       if (value) resolve(value);
       else reject(new Error(t('saveReadFailed')));
     };
-    reader.onerror = () => reject(new Error('无法读取图像数据'));
+    reader.onerror = () => reject(new Error(t('saveReadFailed')));
     reader.readAsDataURL(blob);
   });
 }

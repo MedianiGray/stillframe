@@ -11,6 +11,8 @@
  * 归档就把文件写到任意目录」这种口子。
  */
 
+import { t, tp } from './i18n';
+
 export const ARCHIVE_FORMAT = 1;
 const MANIFEST = 'manifest.json';
 const MEDIA_PREFIX = 'media/';
@@ -255,7 +257,7 @@ function readCentral(bytes: Uint8Array, eocd: number): CentralRecord[] {
   let at = view.getUint32(eocd + 16, true);
   const out: CentralRecord[] = [];
   for (let i = 0; i < count; i += 1) {
-    if (view.getUint32(at, true) !== 0x02014b50) throw new Error('central directory 损坏');
+    if (view.getUint32(at, true) !== 0x02014b50) throw new Error(t('arcBadCentral'));
     const nameLen = view.getUint16(at + 28, true);
     const extraLen = view.getUint16(at + 30, true);
     const commentLen = view.getUint16(at + 32, true);
@@ -275,7 +277,7 @@ function readCentral(bytes: Uint8Array, eocd: number): CentralRecord[] {
 
 async function extract(bytes: Uint8Array, record: CentralRecord): Promise<Uint8Array> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(record.localOffset, true) !== 0x04034b50) throw new Error('local header 损坏');
+  if (view.getUint32(record.localOffset, true) !== 0x04034b50) throw new Error(t('arcBadLocal'));
   const nameLen = view.getUint16(record.localOffset + 26, true);
   const extraLen = view.getUint16(record.localOffset + 28, true);
   const start = record.localOffset + 30 + nameLen + extraLen;
@@ -287,10 +289,10 @@ async function extract(bytes: Uint8Array, record: CentralRecord): Promise<Uint8A
     const stream = new Blob([raw] as BlobPart[]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
     data = new Uint8Array(await new Response(stream).arrayBuffer());
   } else {
-    throw new Error(`不支持的压缩方式：${record.method}`);
+    throw new Error(tp('arcUnsupportedMethod', { method: record.method }));
   }
   if (data.length !== record.uncompressed || crc32(data) !== record.crc) {
-    throw new Error('条目校验和不符，归档可能已损坏');
+    throw new Error(t('arcBadCrc'));
   }
   return data;
 }
@@ -308,28 +310,28 @@ function safePath(path: unknown): string | null {
  */
 export async function readArchive(blob: Blob): Promise<ReadArchiveResult> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (bytes.length < 22) throw new Error('不是有效的归档文件');
+  if (bytes.length < 22) throw new Error(t('arcNotArchive'));
   const eocd = findEocd(bytes);
-  if (eocd < 0) throw new Error('不是有效的归档文件');
+  if (eocd < 0) throw new Error(t('arcNotArchive'));
   const records = readCentral(bytes, eocd);
   const byName = new Map(records.map((record) => [record.name, record]));
 
   const manifestRecord = byName.get(MANIFEST);
-  if (!manifestRecord) throw new Error('归档里没有 manifest.json');
+  if (!manifestRecord) throw new Error(t('arcNoManifest'));
   const manifestBytes = await extract(bytes, manifestRecord);
   let manifest: ArchiveManifest;
   try {
     manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as ArchiveManifest;
   } catch {
-    throw new Error('manifest.json 不是合法 JSON');
+    throw new Error(t('arcBadManifest'));
   }
   if (manifest?.app !== 'stillframe' || typeof manifest.format !== 'number') {
-    throw new Error('不是 Stillframe 的归档');
+    throw new Error(t('arcNotStillframe'));
   }
   if (manifest.format > ARCHIVE_FORMAT) {
-    throw new Error('归档版本比当前应用新，请升级后再导入');
+    throw new Error(t('arcTooNew'));
   }
-  if (!Array.isArray(manifest.items)) throw new Error('manifest 缺少 items');
+  if (!Array.isArray(manifest.items)) throw new Error(t('arcNoItems'));
 
   const shots: ArchiveShot[] = [];
   let missing = 0;
@@ -365,7 +367,7 @@ export async function readArchive(blob: Blob): Promise<ReadArchiveResult> {
     });
   }
 
-  if (shots.length === 0 && missing > 0) throw new Error('归档里没有可导入的条目');
+  if (shots.length === 0 && missing > 0) throw new Error(t('arcEmpty'));
   return { manifest, shots, missing };
 }
 

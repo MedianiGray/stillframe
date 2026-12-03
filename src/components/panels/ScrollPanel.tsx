@@ -257,7 +257,7 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
       // 先验一次，纯色就直接收手并说清原因，别给用户一张几万像素高的纯色图。
       if (isFlatFrame(base)) {
         outcome = {
-          message: '选区内是一块纯色，没有可拼接的内容：确认目标窗口落在选区里，或换一块区域再试',
+          message: tt('scrollFlatRegion'),
           kind: 'warn',
         };
         return;
