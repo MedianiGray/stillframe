@@ -35,6 +35,22 @@ fn decode_data_url(data: &str) -> Result<Vec<u8>, String> {
     STANDARD.decode(payload).map_err(err)
 }
 
+/// 只留文件名部分：给 `set_file_name` 塞 `..\..\x.png` 会把对话框初始目录带到别处，
+/// 用户看到的位置和他以为的对不上；顺带把 Windows 文件名里非法的字符换掉。
+fn safe_file_name(name: &str) -> String {
+    let base = std::path::Path::new(name)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .trim();
+    let cleaned = base.replace(['<', '>', ':', '"', '/', '\\', '|', '?', '*'], "_");
+    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
+        "stillframe.png".to_string()
+    } else {
+        cleaned
+    }
+}
+
 fn encode_png(rgba: Vec<u8>, width: u32, height: u32) -> Result<Vec<u8>, String> {
     let mut buffer = Vec::new();
     {
@@ -489,23 +505,37 @@ mod tests {
     }
 }
 
-/// 弹系统保存框，写 PNG。用户取消返回 None。
+/// 弹系统保存框，写文件。用户取消返回 None。
+///
+/// 名字里的扩展名决定保存过滤器：图库归档是 `.stillframe`、取字导出是 `.md`、
+/// 录屏是 `.webm`。此前这里写死 PNG，别的格式在壳里就只能退回 `<a download>`，
+/// 而 WebView2 的下载在 wry 里没人接 DownloadStarting，点了不出文件——真机上是
+/// 「点导出、转一圈、什么都没有」。所以统一走这条命令，按扩展名给过滤器。
 #[tauri::command]
 async fn save_png(app: AppHandle, data_url: String, suggested_name: String) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
 
     let bytes = decode_data_url(&data_url)?;
-    let name = if suggested_name.ends_with(".png") {
-        suggested_name
-    } else {
-        format!("{suggested_name}.png")
+    let name = safe_file_name(&suggested_name);
+    let ext = std::path::Path::new(&name)
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.to_ascii_lowercase())
+        .unwrap_or_else(|| "png".to_string());
+    let label = match ext.as_str() {
+        "png" => "PNG 图片".to_string(),
+        "jpg" | "jpeg" => "JPEG 图片".to_string(),
+        "webm" => "WebM 视频".to_string(),
+        "stillframe" => "Stillframe 归档".to_string(),
+        "md" => "Markdown 文件".to_string(),
+        other => format!("{} 文件", other.to_ascii_uppercase()),
     };
 
     let (tx, rx) = mpsc::channel();
     app.dialog()
         .file()
         .set_file_name(&name)
-        .add_filter("PNG 图片", &["png"])
+        .add_filter(&label, &[ext.as_str()])
         .save_file(move |path| {
             let _ = tx.send(path);
         });

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Copy, Download, Package, Trash2, Upload, X } from 'lucide-react';
 import { getShot, listShots, deleteShot, clearShots, putShot } from '../lib/storage';
 import { archiveName, buildArchiveAsync, readArchive } from '../lib/archive';
-import { copyBlobToClipboard, downloadBlob, timestampName } from '../lib/image';
+import { copyBlobToClipboard, timestampName } from '../lib/image';
+import { describeSave, saveBlob } from '../lib/save';
 import type { ShotMeta, ShotRecord } from '../lib/types';
 import { useToast } from './Toasts';
 import { useLang, useT } from '../lib/i18n';
@@ -72,8 +73,19 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
         if (record) records.push(record);
       }
       const blob = await buildArchiveAsync(records);
-      downloadBlob(blob, archiveName());
-      toast(tt('libExported', { n: records.length }), 'ok');
+      // 走统一保存出口：桌面壳会弹系统保存框（WebView2 里 <a download> 没人接，
+      // 直接下载点了不出文件），网页端仍退回浏览器下载。
+      const result = await saveBlob(blob, archiveName(), 'manual');
+      if (result.ok) {
+        toast(
+          result.path
+            ? tt('libExportedTo', { n: records.length, path: result.path })
+            : tt('libExported', { n: records.length }),
+          'ok',
+        );
+      } else {
+        toast(describeSave(result), 'warn');
+      }
     } catch (error) {
       toast(errText(error, tt('libExportFailed')), 'warn');
     } finally {
@@ -328,7 +340,14 @@ export function LibraryView({ refreshKey, onOpenCapture }: LibraryViewProps) {
               <button
                 type="button"
                 className="btn"
-                onClick={() => downloadBlob(selected.blob, timestampName('stillframe', selected.kind === 'video' ? 'webm' : 'png'))}
+                onClick={async () => {
+                  const result = await saveBlob(
+                    selected.blob,
+                    timestampName('stillframe', selected.kind === 'video' ? 'webm' : 'png'),
+                    'manual',
+                  );
+                  toast(describeSave(result), result.ok ? 'ok' : 'warn');
+                }}
               >
                 <Download size={14} /> {tt('libDownload')}
               </button>

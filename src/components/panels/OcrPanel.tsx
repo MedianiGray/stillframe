@@ -5,7 +5,8 @@ import type { Settings } from '../../lib/settings';
 import { recognizeImage } from '../../lib/ocr';
 import { detectContent } from '../../lib/intent';
 import { hostKind, nativeTessdata } from '../../lib/desktop';
-import { makeThumbnail, downloadBlob, timestampName } from '../../lib/image';
+import { makeThumbnail, timestampName } from '../../lib/image';
+import { describeSave, saveBlob } from '../../lib/save';
 import { paragraphsToMarkdown } from '../../lib/markdown';
 import { putShot } from '../../lib/storage';
 import { t, useLang, useT, type Lang } from '../../lib/i18n';
@@ -106,7 +107,7 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
     }
   };
 
-  const exportDocs = () => {
+  const exportDocs = async () => {
     // 以当前可编辑的内容为准：段落视图用聚好的段落，行视图保持逐行结构
     const source =
       viewMode === 'para' && paragraphs.length
@@ -120,8 +121,13 @@ export function OcrPanel({ image, settings, onClose, onSaved, onTranslate }: Ocr
       kind: read?.kind,
       footer: tt('ocrSourceName'),
     });
-    downloadBlob(new Blob([doc], { type: 'text/markdown;charset=utf-8' }), timestampName('取字', 'md'));
-    toast(tt('ocrExportMd', { n: source.length }), 'ok');
+    const result = await saveBlob(
+      new Blob([doc], { type: 'text/markdown;charset=utf-8' }),
+      timestampName('取字', 'md'),
+      'manual',
+    );
+    if (result.ok) toast(tt('ocrExportMd', { n: source.length }), 'ok');
+    else toast(describeSave(result), 'warn');
   };
 
   const save = async () => {

@@ -22,7 +22,8 @@ import type { Rect } from '../../lib/types';
 import { snapAngle, squareRect, toNativeAnnotation } from '../../lib/annotate';
 import type { ScreenSession } from '../../lib/capture';
 import { RegionRecorder } from '../../lib/recorder';
-import { downloadBlob, timestampName } from '../../lib/image';
+import { timestampName } from '../../lib/image';
+import { describeSave, saveBlob } from '../../lib/save';
 import { putShot } from '../../lib/storage';
 import { writeToDirectory } from '../../lib/autosave';
 import { useQqText, useT } from '../../lib/i18n';
@@ -739,7 +740,11 @@ export function RecordPanel({ session, rect, onClose, onSaved }: RecordPanelProp
           <button
             type="button"
             className="ml-1 rounded-[2px] bg-[#12B7F5] px-2 py-1 text-[11.5px] text-[#04212E]"
-            onClick={() => blob && downloadBlob(blob, timestampName('stillframe', 'webm'))}
+            onClick={async () => {
+              if (!blob) return;
+              const result = await saveBlob(blob, timestampName('stillframe', 'webm'), 'manual');
+              toast(describeSave(result), result.ok ? 'ok' : 'warn');
+            }}
           >
             {tt('recDownload')}
           </button>

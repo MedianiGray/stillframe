@@ -28,7 +28,8 @@ import {
   type ScrollSample,
 } from '../../lib/autoscroll';
 import { hostKind, nativeCaptureRegion, nativeCaptureScreen, nativeGhostSelf, nativeHideSelf, nativeScroll, nativeSelfRect, nativeShowSelf, nativeWindowAt } from '../../lib/desktop';
-import { canvasFromFile, canvasToBlob, copyBlobToClipboard, downloadBlob, timestampName } from '../../lib/image';
+import { canvasFromFile, canvasToBlob, copyBlobToClipboard, timestampName } from '../../lib/image';
+import { describeSave, saveBlob } from '../../lib/save';
 import { useQqText, useT } from '../../lib/i18n';
 import { useToast } from '../Toasts';
 
@@ -383,8 +384,9 @@ export function ScrollPanel({ seed, rect, session, onClose, onFinish }: ScrollPa
     setBusy(true);
     try {
       const blob = await canvasToBlob(result, 'png');
-      downloadBlob(blob, timestampName('stillframe-long', 'png'));
-      toast(tt('scrollSaved'), 'ok');
+      const saved = await saveBlob(blob, timestampName('stillframe-long', 'png'), 'manual');
+      if (saved.ok) toast(tt('scrollSaved'), 'ok');
+      else toast(describeSave(saved), saved.via === 'canceled' ? 'info' : 'warn');
     } catch (error) {
       toast(errText(error, tt('scrollSaveFailed')), 'warn');
     } finally {
