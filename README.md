@@ -121,12 +121,14 @@ cargo tauri build             # 打包安装包
 ```bash
 npm run build
 # 把前端产物整包同步进 WebView 的 assets（先清空旧副本，含 tessdata / tesseract）
-powershell -NoProfile -File tools/sync-android-assets.ps1
+npm run sync:android          # 等同 node tools/sync-android-assets.mjs，加 --check 只比对不落盘
 cd android
 gradlew assembleDebug
 ```
 
 Android 壳用 `WebView` 加载 `assets/www/index.html` 并注入 `AndroidBridge`，权限流程为：通知权限 → 屏幕录制授权（MediaProjection）→ 悬浮窗权限（可选）。
+
+版本号不要手改：`npm run version:check` 看是否一致，`node tools/set-version.mjs 0.4.2` 一次写全五处（含安卓 `versionCode = major×10000 + minor×100 + patch`）。
 
 ### 浏览器插件（Chrome / Edge）
 

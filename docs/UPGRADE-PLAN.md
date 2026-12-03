@@ -896,6 +896,31 @@
 
 **已知限制**：桌面端的保存一律弹系统对话框，没有「记住上次目录」；归档体积大时 base64 过 IPC 会多占一份内存（实测 50 KB 归档无感，百 MB 级未测）。
 
+### 5.36 版本号与产物同步：漏一处不报错，但装机的人会看到同一个版本
+
+**怎么发现的**：0.4.1 推上去之后 CI 红在安卓 job 的静态自检第 5 步——`FAIL versionName 与 package.json 不同步 — 0.4.0 vs 0.4.1`（run `47051490209`）。桌面安装包已经是 0.4.1，安卓壳还写着 0.4.0。翻回 0.4.0 那一批的记录也能看到同一类手工作业：`versionCode` 1 → 4 是随手填的，没有规则。
+
+**根因**：版本号有五个落点（`package.json`、`package-lock.json` 两处、`desktop/Cargo.toml`、`desktop/tauri.conf.json`、`android/app/build.gradle.kts` 两行），全靠手改。漏掉安卓那处既不会编译报错也不会运行时提示，只会让两台机器上的包显示同一版本号，覆盖安装时安卓也不认为这是升级。
+
+**修法**：
+
+- 版本号规则写死：**versionCode = major×10000 + minor×100 + patch**（0.4.1 → 401）。规则写在 `android/app/build.gradle.kts` 的注释里，判据写在 `tools/android-precheck.mjs` 里，两处必须同时改。
+- 新增 `tools/set-version.mjs`：带参数时一次写全五个落点，`package-lock.json` 用定点替换（根包的 `"version"` 与 `packages[""]` 的 `"version"`），不整份 `JSON.stringify`，diff 只有两行；不带参数时只报告各落点是否一致。
+- `tools/android-precheck.mjs` 反向核对四处版本（package.json / tauri.conf.json / desktop/Cargo.toml / android）与 `versionCode` 推导值。漂一处就红，CI 上跑得比编译早。
+- 同一件事写两遍的地方一并收掉：`tools/sync-android-assets.ps1` 换成跨平台的 `tools/sync-android-assets.mjs`（`--check` 只比对不落盘），`ci.yml` 不再自己写 `cp -r dist/*`，本机与 CI 跑同一份同步逻辑。`package.json` 补 `npm run sync:android`、`npm run version:check`。
+
+**可核事实**
+
+| 项 | 结果 |
+| --- | --- |
+| 触发红的事实 | run `47051490209`：`versionName 与 package.json 不同步 — 0.4.0 vs 0.4.1`，退出码 1 |
+| 往返实测 | `set-version` `0.4.1 → 0.4.2 → 0.4.1`，`git diff` 回到只剩本批改动，`package-lock.json` 只动 2 行 |
+| 同步实测 | `sync-android-assets.mjs` 铺 13 个文件（11.6 MB）；`--check` 报「assets 与 dist 一致」 |
+| 自检 | `android-precheck` 全绿，含 `versionCode 401（= 0*10000 + 4*100 + 1）` |
+| 类型与单测 | `npx tsc --noEmit` 干净；`npm test` **160 条 / 18 文件**全绿 |
+
+**已知限制**：`set-version.mjs` 只管版本号，不碰 CHANGELOG 与 tag——要不要打 `v*` tag、发不发 Release 仍是人的决定（会公开一个未签名的安装包）。
+
 ## 6 质量与验收
 
 ### 6.1 单元测试

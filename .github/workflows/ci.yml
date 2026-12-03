@@ -102,7 +102,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: mkdir -p android/app/src/main/assets/www && cp -r dist/* android/app/src/main/assets/www/
+      # 与本地同一份同步逻辑（脚本里自带 --check，别再各写一遍 cp）
+      - run: node tools/sync-android-assets.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

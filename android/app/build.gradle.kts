@@ -11,8 +11,10 @@ android {
         applicationId = "app.stillframe.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.0"
+        // versionCode 由 versionName 推出来：major*10000 + minor*100 + patch（0.4.1 → 401）。
+        // 改 versionName 时这里要一起改，tools/android-precheck.mjs 会算一遍对不上就红。
+        versionCode = 401
+        versionName = "0.4.1"
     }
 
     buildTypes {

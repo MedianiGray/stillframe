@@ -1,5 +1,16 @@
 # 变更记录
 
+## v0.4.1 第四十一批：版本号一处改全，CI 自检把「漏改安卓」这道口子补死（2026-12-03）
+- 上一批推上去之后 CI 直接红：run `47051490209`（`bdf3622`）的安卓 job 在静态自检第 5 步停下，原文 `FAIL versionName 与 package.json 不同步 — 0.4.0 vs 0.4.1`，`Process completed with exit code 1`。也就是说 0.4.1 的桌面包发出去了，安卓壳还停在 0.4.0。
+- 根因是手改版本时漏了一处：0.4.1 只改了 `package.json` / `package-lock.json`（两处）/ `desktop/Cargo.toml` / `desktop/tauri.conf.json`，`android/app/build.gradle.kts`（`versionName` 与 `versionCode`）没跟。这类漏改不报错，只会在装机的两台设备上显示成同一版本。
+- 修法分三层，避免下次再漏：
+  - `android/app/build.gradle.kts` 改到 `versionName = "0.4.1"`、`versionCode = 401`，并写死规则：**versionCode = major×10000 + minor×100 + patch**（0.4.0 的 `4` 属于随手填，按新规则该是 400）。
+  - 新增 `tools/set-version.mjs`：`node tools/set-version.mjs 0.4.2` 一次写进五个落点，`package-lock.json` 只做定点替换（不整份 `JSON.stringify`，diff 就两行），android 那处连 `versionCode` 一起算。不带参数时只做一致性报告，不一致退出码 1。
+  - `tools/android-precheck.mjs` 反过来核对：`versionName` 要等于 `package.json`，`tauri.conf.json` 与 `desktop/Cargo.toml` 的版本也要等于 `package.json`，`versionCode` 必须等于按上面规则算出来的值。四处漂移任何一处都红。
+- 顺手把「同一件事写两遍」的地方收掉：原 `tools/sync-android-assets.ps1` 只有 PowerShell 版，CI 只好自己写 `mkdir -p … && cp -r dist/* …`，同步规则一改就有一边忘了跟。现在换成跨平台的 `tools/sync-android-assets.mjs`（`--dist` / `--target` 可覆盖，`--check` 只比对不落盘），`ci.yml` 改成调同一份脚本，旧的 `.ps1` 删除，README 与 `android/README.md` 的命令同步更新。`package.json` 补 `npm run sync:android` 与 `npm run version:check`。
+- 实测（Linux 云主机，`8fe14c7` 之上）：`set-version` 往返 `0.4.1 → 0.4.2 → 0.4.1`，`git diff` 回到只剩本批改动、`package-lock.json` 只动 2 行；`sync-android-assets.mjs` 铺 **13 个文件（11.6 MB）**、`--check` 报「assets 与 dist 一致」；`android-precheck` 全绿（含 `versionCode 401`）；`npx tsc --noEmit` 干净；`npm test` **160 条 / 18 文件**全绿。
+- 顺带核对线上：Pages 的 `build_type` 是 `workflow`、源分支 `master`，push 后 `Pages` run `47054008066` 已 success；`origin/main` 仍停在 `dc5b1fe`（只是一个没人用的旧分支），本批一并快进到同一提交，免得以后照旧分支 checkout 出来的树全是旧页面。
+
 ## v0.4.1 第四十批：真机验收找回「保存不出文件」，桌面端保存统一走系统框（2026-12-03）
 - 本轮把前两批（归档、自由变换）搬到 Windows 真机闭环：装 0.4.0 安装包、带 CDP 接壳里的页面跑归档验收。**导入顺利、「已导入 1 项」，导出点了没反应**——下载目录、应用数据目录、`I:\Temp` 三处都没有新文件。
 - 定位：单独在页面里 `a.click()` 一个 blob 链接，Playwright 的 `download` 事件**能收到**（文件名正确）但磁盘空手。根因是 WebView2 的 `DownloadStarting` 在 wry 里没有处理函数，下载既不落盘也不弹框，静默消失。浏览器里同样的代码是好的，所以网页端、E2E、上一轮验收全绿——只有在壳里才暴露。

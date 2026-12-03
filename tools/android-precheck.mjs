@@ -77,7 +77,7 @@ const listFiles = (dir) => {
 const distFiles = listFiles(join(root, 'dist'));
 const assetFiles = listFiles(assetsDir);
 if (!distFiles) bad('dist/ 不存在', '先跑 npm run build');
-else if (!assetFiles) bad('assets/www/ 不存在', '跑 powershell -File tools\\sync-android-assets.ps1');
+else if (!assetFiles) bad('assets/www/ 不存在', '跑 node tools/sync-android-assets.mjs');
 else {
   const onlyDist = distFiles.filter((f) => !assetFiles.includes(f));
   const onlyAssets = assetFiles.filter((f) => !distFiles.includes(f));
@@ -158,8 +158,22 @@ else ok(`包名 ${appId}`);
 
 const pkgVersion = JSON.parse(read(join(root, 'package.json'))).version;
 const desktopVersion = JSON.parse(read(join(root, 'desktop', 'tauri.conf.json'))).version;
+const cargoVersion = read(join(root, 'desktop', 'Cargo.toml')).match(/^version\s*=\s*"([^"]+)"/m)?.[1];
 if (versionName !== pkgVersion) bad('versionName 与 package.json 不同步', `${versionName} vs ${pkgVersion}`);
-else ok(`版本 ${versionName}（与 package.json、桌面 ${desktopVersion} 一致）`);
+else if (desktopVersion !== pkgVersion) bad('tauri.conf.json 版本与 package.json 不同步', `${desktopVersion} vs ${pkgVersion}`);
+else if (cargoVersion !== pkgVersion) bad('desktop/Cargo.toml 版本与 package.json 不同步', `${cargoVersion} vs ${pkgVersion}`);
+else ok(`版本 ${versionName}（package.json / tauri.conf.json / desktop/Cargo.toml 四处一致）`);
+
+// versionCode 由 versionName 推：major*10000 + minor*100 + patch。
+// 这条是补出来的——0.4.0→0.4.1 时只改了四处 versionName，忘了 Android 的 versionCode，
+// 装上去两台机器上版本号一样，安卓覆盖安装会认成同一版本。
+const versionCode = Number(appGradle.match(/versionCode\s*=\s*(\d+)/)?.[1]);
+const [vmaj, vmin, vpat] = (versionName ?? '').split('.').map(Number);
+const expectCode = vmaj * 10000 + vmin * 100 + vpat;
+if (!Number.isFinite(versionCode)) bad('build.gradle.kts 里读不到 versionCode', '');
+else if (versionCode !== expectCode) {
+  bad('versionCode 与 versionName 对不上', `${versionCode}，按规则 ${versionName} 应为 ${expectCode}`);
+} else ok(`versionCode ${versionCode}（= ${vmaj}*10000 + ${vmin}*100 + ${vpat}）`);
 
 const gradleWrapperVersion = read(join(androidDir, 'gradle', 'wrapper', 'gradle-wrapper.properties'))
   .match(/gradle-(\d+\.\d+)-bin\.zip/)?.[1];
