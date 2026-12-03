@@ -35,7 +35,7 @@
 | 能力 | 说明 |
 | --- | --- |
 | 区域截图 | 冻结当前画面 → 拖拽自由选框 → 悬浮工具栏。带 QQ 同款 132×152 放大镜（117×84 取景 + 尺寸 + RGB 色号），双击快速完成、右键退出 |
-| 标注编辑 | 七件套：矩形、椭圆、箭头、画刷、马赛克、文字、序号笔；12 色 QQ 原值调色板、1/3/7 三档线宽、模糊度、字号、文字行距；拖动时 `Shift` 等比（方块/正圆）、`Alt` 把箭头吸到 0°/45°/90°，撤销/重做都可点可键 |
+| 标注编辑 | 七件套：矩形、椭圆、箭头、画刷、马赛克、文字、序号笔；12 色 QQ 原值调色板、1/3/7 三档线宽、模糊度、字号、文字行距；拖动时 `Shift` 等比（方块/正圆）、`Alt` 把箭头吸到 0°/45°/90°，撤销/重做都可点可键；选中后可拖四角缩放（`Shift` 等比）、拖上方圆点旋转（`Shift` 吸 15°），`Ctrl+[` / `Ctrl+]` 调层序（加 `Alt` 到底/到顶） |
 | 滤镜 | 原图、日光海岸、LOMO、旧照片、黑白照、素描、经典LOMO、彩虹、铜版画、拍立得、日系甜美、黄昏，十二项名称照搬 QQ 滤镜栏 |
 | 滚动长截图 | 逐屏「追加一屏」，行亮度签名自动找重叠；桌面壳支持自动滚动（向目标窗口注入滚轮，逐帧拼接，连续两帧无重叠即判到底），自身窗口压住选区时会自动隐藏再恢复；支持垂直/水平两个方向，命中失败可手动指定重叠 |
 | 区域录屏 | 桌面壳由 Rust 抓帧线程按 30 帧抓选区，原始帧管道喂给 FFmpeg（rawvideo → libx264 CRF 20）直出 MP4，落在 `图片/Stillframe`；网页端仍是 canvas 裁切 + MediaRecorder（VP9/Opus 优先，只能 WebM）。录制中可用 QQ 录屏条那六件套（画刷/矩形/椭圆/箭头/文字/激光）标注，**两端都会合进成片**：桌面壳逐帧用 GDI 烧进画面，网页端画在 canvas 流里 |
@@ -148,11 +148,11 @@ Android 壳用 `WebView` 加载 `assets/www/index.html` 并注入 `AndroidBridge
 ```bash
 # 1) 前端：类型、单测、构建
 npx tsc --noEmit
-npx vitest run tests        # 17 个文件 143 条
+npx vitest run tests        # 18 个文件 160 条
 npm run build
 
 # 2) 网页端端到端（要能起 24118 的静态服务，脚本会复用）
-npx playwright test --workers=1 --reporter=list    # 34 条：标注保存→图库 / 归档往返 / 取字（含长图分块）/ 贴图 / 粘贴 / 双语 / 扩展整页长截
+npx playwright test --workers=1 --reporter=list    # 35 条：标注保存→图库 / 归档往返 / 自由变换 / 取字（含长图分块）/ 贴图 / 粘贴 / 双语 / 扩展整页长截
 
 # 3) 桌面壳：带调试端口启动后接管真机窗口
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9223'
@@ -216,6 +216,7 @@ stillframe/
 │     ├─ translate.ts        # 三种翻译 provider
 │     ├─ storage.ts          # IndexedDB 图库
 │     ├─ archive.ts          # .stillframe 归档（自带 ZIP 读写 + CRC32）
+│     ├─ transform.ts        # 标注缩放/旋转/层序的纯几何
 │     ├─ autosave.ts         # File System Access 自动保存
 │     ├─ desktop.ts          # Tauri 宿主探测与命令桥
 │     └─ image.ts / settings.ts / types.ts
@@ -356,7 +357,7 @@ OCR 用 tesseract.js 的单例 worker，换语言时 terminate 重建，避免 w
 - [ ] 长截图自动滚动（桌面壳注入滚轮 + 逐帧拼接 + 到底判定）——**半通**：重叠判定、`capture_region` 抓帧、失败回退手动追加都已就位；注入侧在本机无法闭环（桌面被多个置顶窗口占满，注入的滚轮/点击到不了靶场，页面 `mousedown` 计数为 0），UIA `ScrollPattern` 在 Chromium 侧是空实现，见 [docs/UPGRADE-PLAN.md](docs/UPGRADE-PLAN.md) 5.14
 - [ ] v0.3 录制（第 7–14 周）：1080p30 录制直出 MP4（画面链路 1080p 60 秒 28–29fps、丢帧 <1%；麦克风、系统声、标注进成片都已接通；4K 截图内存峰值已实测——编辑台、冻结帧、翻译预览三处整图 PNG 都换成画布直绘后，入台峰值从 1061 MB 降到 624 MB，仍高于 400 MB 目标，脏矩形与分块拼接未做）
 - [ ] v1.0 发布（第 15–20 周）：三端安装包、界面双语（顶栏 / 导航 / 五个模式卡 / 设置语言开关 / 取字与译屏面板全部文案已可切；录屏、长图、编辑台仍中文）、性能与测试基线（Windows NSIS 安装包已由 CI 的 `windows-installer` job 产出 `Stillframe_0.4.0_x64-setup.exe`（7.95 MB），本机静默安装 → 启动 → 卸载全链路验过；未代码签名）
-- [ ] 标注支持图层顺序与自由变换
+- [x] 标注支持图层顺序与自由变换（旋转存成独立 `rotate` 字段、绕自身外框中心转，命中与导出共用同一套变换；缩放烘进几何，缩放的锚点是被拖角点的对角，旋转后还会补位移把角点钉在指针下；`Ctrl+[` / `Ctrl+]` 上下挪层、`Alt` 加成一次到底/到顶。见 `src/lib/transform.ts`）
 - [x] OCR 引擎与语言包内置、离线可用，语言包目录可改填自托管地址
 - [x] 图库导入/导出 `.stillframe` 归档（ZIP 明文：`manifest.json` + `media/<id>.<ext>`；导出一律不压缩，
   导入额外认 deflate-raw 并逐条校验 CRC32；只认 `media/` 下的合法 id，带 `..` / 反斜杠 / 绝对路径的条目在解析层丢弃；

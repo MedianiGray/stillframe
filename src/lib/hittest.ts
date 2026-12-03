@@ -1,4 +1,5 @@
 import type { Annotation, Point, Rect } from './types';
+import { rectCenter, rotatePoint } from './transform';
 
 /**
  * 标注选中与微调的几何计算，全部是纯函数，方便单测（不依赖 canvas / DOM）。
@@ -70,21 +71,24 @@ export function measureLine(line: string, size: number): number {
 }
 
 export function hitAnnotation(item: Annotation, point: Point, tolerance = DEFAULT_HIT_TOLERANCE): boolean {
+  // 旋转是绕自身外框中心转的，命中就先把指针反向转回这条标注的局部坐标里再算，
+  // 这样各个分支的几何判断一行都不用改，画出来的和点得着的永远是同一套形状。
+  const p = item.rotate ? rotatePoint(point, rectCenter(annotationBounds(item)), -item.rotate) : point;
   switch (item.kind) {
     case 'rect': {
       const b = annotationBounds(item);
       const outer = expand(b, tolerance);
       const inner = shrink(b, tolerance);
-      if (!inside(outer, point)) return false;
+      if (!inside(outer, p)) return false;
       // 线框按"描边附近"算命中；内缩后仍在内层，说明是在框中间，不该抢画笔
-      return inner === null || !inside(inner, point);
+      return inner === null || !inside(inner, p);
     }
     case 'ellipse': {
       const b = annotationBounds(item);
       const rx = Math.max(1, b.w / 2);
       const ry = Math.max(1, b.h / 2);
-      const dx = (point.x - (b.x + rx)) / rx;
-      const dy = (point.y - (b.y + ry)) / ry;
+      const dx = (p.x - (b.x + rx)) / rx;
+      const dy = (p.y - (b.y + ry)) / ry;
       const radius = Math.hypot(dx, dy);
       const distance = Math.abs(radius - 1) * Math.min(rx, ry);
       return distance <= tolerance;
@@ -92,20 +96,20 @@ export function hitAnnotation(item: Annotation, point: Point, tolerance = DEFAUL
     case 'highlight':
     case 'mosaic':
       // 填充类：点在块里就算点中
-      return inside(annotationBounds(item), point);
+      return inside(annotationBounds(item), p);
     case 'arrow':
-      return distanceToSegment(point, item.from, item.to) <= tolerance;
+      return distanceToSegment(p, item.from, item.to) <= tolerance;
     case 'pen': {
-      if (item.points.length === 1) return distance(point, item.points[0]) <= tolerance;
+      if (item.points.length === 1) return distance(p, item.points[0]) <= tolerance;
       for (let i = 1; i < item.points.length; i += 1) {
-        if (distanceToSegment(point, item.points[i - 1], item.points[i]) <= tolerance) return true;
+        if (distanceToSegment(p, item.points[i - 1], item.points[i]) <= tolerance) return true;
       }
       return false;
     }
     case 'text':
-      return inside(expand(annotationBounds(item), tolerance), point);
+      return inside(expand(annotationBounds(item), tolerance), p);
     case 'step':
-      return distance(point, item.pos) <= STEP_RADIUS + tolerance;
+      return distance(p, item.pos) <= STEP_RADIUS + tolerance;
     default:
       return false;
   }

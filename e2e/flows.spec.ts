@@ -565,6 +565,67 @@ test('图库：类型筛选与搜索能筛空，卡片上能直接删掉一张',
 });
 
 /**
+ * 自由变换：角点缩放、圆点旋转、Ctrl+[ ] 调层序。
+ * 这几样没有按钮，全靠画布上的手柄和快捷键，所以用状态条（`ed-selection-info`）
+ * 上的「图层 i/n · w×h · 旋转 deg°」当观察口——它显示的就是真几何，不是自说自话。
+ */
+test('标注：角点缩放、圆点旋转、Ctrl+[ ] 能调层序', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await openSample(page, '截图', '捕捉台 · 截图');
+  await expect(page.locator('button[title="保存 Ctrl+S"]')).toBeVisible({ timeout: 40_000 });
+
+  const canvas = page.getByTestId('annotation-canvas');
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+
+  const draw = async (x1: number, y1: number, x2: number, y2: number) => {
+    await page.mouse.move(box.x + box.width * x1, box.y + box.height * y1);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * x2, box.y + box.height * y2, { steps: 6 });
+    await page.mouse.up();
+  };
+
+  await draw(0.2, 0.2, 0.34, 0.3);
+  await draw(0.55, 0.45, 0.68, 0.58);
+
+  const info = page.getByTestId('ed-selection-info');
+  await expect(info).toContainText('图层 2/2');
+  await expect(info).toContainText('旋转 0°');
+
+  const sizeOf = async () => {
+    const text = await info.innerText();
+    const match = text.match(/(\d+)×(\d+)/);
+    return match ? { w: Number(match[1]), h: Number(match[2]) } : null;
+  };
+
+  // ① 角点缩放：拖右下角往外拉，宽高都要涨
+  const before = await sizeOf();
+  expect(before).not.toBeNull();
+  await page.mouse.move(box.x + box.width * 0.68, box.y + box.height * 0.58);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.78, box.y + box.height * 0.68, { steps: 8 });
+  await page.mouse.up();
+  const after = await sizeOf();
+  expect(after).not.toBeNull();
+  expect(after!.w).toBeGreaterThan(before!.w);
+  expect(after!.h).toBeGreaterThan(before!.h);
+
+  // ② 圆点旋转：手柄在顶边上方约 30 个屏幕像素处
+  await page.mouse.move(box.x + box.width * 0.665, box.y + box.height * 0.45 - 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.78, box.y + box.height * 0.42 - 30, { steps: 8 });
+  await page.mouse.up();
+  await expect(info).not.toContainText('旋转 0°');
+
+  // ③ 层序：Ctrl+[ 让这一条退到下面
+  await page.keyboard.press('Control+[');
+  await expect(info).toContainText('图层 1/2');
+  await page.keyboard.press('Control+]');
+  await expect(info).toContainText('图层 2/2');
+});
+
+/**
  * 归档往返：导出 → 清空 → 导回。
  * 这条用例的重点不是"按钮能点"，而是导出的 .stillframe 真的能被自己读回来，
  * 且图库里又出现一张能预览的图（blob 没在 ZIP 里丢掉）。

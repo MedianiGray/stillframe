@@ -14,7 +14,7 @@ export interface Point {
   y: number;
 }
 
-export type Annotation =
+export type AnnotationShape =
   | { id: string; kind: 'rect'; color: string; weight: number; rect: Rect }
   | { id: string; kind: 'ellipse'; color: string; weight: number; rect: Rect }
   | { id: string; kind: 'arrow'; color: string; weight: number; from: Point; to: Point }
@@ -24,7 +24,13 @@ export type Annotation =
   | { id: string; kind: 'text'; color: string; size: number; pos: Point; text: string; lineHeight?: number }
   | { id: string; kind: 'step'; color: string; pos: Point; index: number };
 
-export type AnnotationKind = Annotation['kind'];
+/**
+ * 旋转是后加的外挂字段：绕「这条标注未旋转时的外框中心」转，单位是度。
+ * 不把几何直接烘进坐标——矩形转了 30° 之后还要能改回 0°，角度留着才可逆。
+ */
+export type Annotation = AnnotationShape & { rotate?: number };
+
+export type AnnotationKind = AnnotationShape['kind'];
 
 export interface ShotMeta {
   id: string;

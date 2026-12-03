@@ -1,4 +1,6 @@
 import { resolveSelection } from './selection';
+import { annotationBounds } from './hittest';
+import { rectCenter } from './transform';
 import type { Annotation, Point, Rect } from './types';
 
 /** 推进成片的标注：坐标、线宽、字号全部归一化到选区（0..1）。 */
@@ -141,6 +143,13 @@ export function drawAnnotations(
   const scale = options.scale ?? 1;
   for (const item of annotations) {
     ctx.save();
+    // 旋转绕自身外框中心：导出与预览都走这里，屏幕上看成什么角度，成片就是什么角度。
+    if (item.rotate) {
+      const c = rectCenter(annotationBounds(item));
+      ctx.translate(c.x, c.y);
+      ctx.rotate((item.rotate * Math.PI) / 180);
+      ctx.translate(-c.x, -c.y);
+    }
     switch (item.kind) {
       case 'rect': {
         ctx.strokeStyle = item.color;

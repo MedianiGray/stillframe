@@ -3,7 +3,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { Annotation, AnnotationKind, Point, Rect } from '../lib/types';
 import { drawAnnotations, rectFromPoints, snapAngle, squareRect } from '../lib/annotate';
-import { annotationBounds, clampAnnotation, hitTest, translateAnnotation } from '../lib/hittest';
+import { annotationBounds, clampAnnotation, distance, hitTest, translateAnnotation } from '../lib/hittest';
+import {
+  OPPOSITE_CORNER,
+  normalizeDeg,
+  rectCenter,
+  rectCorners,
+  reorderAnnotation,
+  rotatePoint,
+  scaleAnnotation,
+  snapDeg,
+} from '../lib/transform';
 import { canvasToBlob, copyBlobToClipboard, makeThumbnail, timestampName } from '../lib/image';
 import { putShot } from '../lib/storage';
 import { describeSave, saveBlob } from '../lib/save';
@@ -36,6 +46,24 @@ interface TextDraft {
   value: string;
   /** 双击已有文字时带上原标注 id，提交走"改"而不是"新加"。 */
   editingId?: string;
+}
+
+/**
+ * 一次缩放手柄拖动要记住的全部现场：几何都在开始那一刻冻住，
+ * 之后每帧都从「原始形状 + 总位移」重算，而不是在上一帧结果上累加——
+ * 累加会让手抖放大成误差，来回拉几次尺寸就漂了。
+ */
+interface XformState {
+  id: string;
+  kind: 'rotate' | 'scale';
+  corner: number;
+  start: Point;
+  bounds: Rect;
+  center: Point;
+  startDeg: number;
+  origin: Annotation[];
+  moved: boolean;
+  next: Annotation[];
 }
 
 let seq = 0;
@@ -73,6 +101,9 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   const moveRef = useRef<{ id: string; start: Point; origin: Annotation[]; moved: boolean; next: Annotation[] } | null>(
     null,
   );
+  const xformRef = useRef<XformState | null>(null);
+  /** 选中框手柄的图片坐标，绘制时写、按下时读——保证「看到哪就点到哪」。 */
+  const handlesRef = useRef<{ center: Point; corners: Point[]; rotate: Point; unit: number } | null>(null);
 
   const annotations = history[index];
   const viewAnnotations = moving ?? annotations;
@@ -148,29 +179,47 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     ctx.clearRect(0, 0, image.width, image.height);
     const list = draft ? [...viewAnnotations, draft] : viewAnnotations;
     drawAnnotations(ctx, list, { mosaicSource: base });
-    // 选中态：虚线框 + 四角小勾，让人一眼看出"这一条现在能被拖"
+    // 选中态：虚线框 + 四角缩放点 + 上方旋转点。
+    // 整组跟着 rotate 一起转，屏幕上看到的手柄位置就是 handleDown 里算命中的那几个点。
     const selected = selectedId ? list.find((item) => item.id === selectedId) : null;
     if (selected) {
       const b = annotationBounds(selected);
       // 这些尺寸是按屏幕看的，换算回图片坐标再画，免得 4K 缩到 960px 时线细得看不见
       const unit = image.width / boxW;
+      const deg = selected.rotate ?? 0;
+      const center = rectCenter(b);
+      const gap = 4 * unit;
+      const tick = 6 * unit;
+      const corners = rectCorners({ x: b.x - gap, y: b.y - gap, w: b.w + gap * 2, h: b.h + gap * 2 });
+      const rotateAt = { x: center.x, y: b.y - gap - 26 * unit };
       ctx.save();
+      ctx.translate(center.x, center.y);
+      ctx.rotate((deg * Math.PI) / 180);
+      ctx.translate(-center.x, -center.y);
       ctx.strokeStyle = '#12B7F5';
+      ctx.fillStyle = '#12B7F5';
       ctx.lineWidth = 1.5 * unit;
       ctx.setLineDash([6 * unit, 4 * unit]);
-      ctx.strokeRect(b.x - 4 * unit, b.y - 4 * unit, b.w + 8 * unit, b.h + 8 * unit);
+      ctx.strokeRect(b.x - gap, b.y - gap, b.w + gap * 2, b.h + gap * 2);
       ctx.setLineDash([]);
-      const tick = 5 * unit;
-      ctx.fillStyle = '#12B7F5';
-      for (const [x, y] of [
-        [b.x - 4 * unit, b.y - 4 * unit],
-        [b.x + b.w + 4 * unit, b.y - 4 * unit],
-        [b.x - 4 * unit, b.y + b.h + 4 * unit],
-        [b.x + b.w + 4 * unit, b.y + b.h + 4 * unit],
-      ]) {
-        ctx.fillRect(x - tick / 2, y - tick / 2, tick, tick);
-      }
+      for (const corner of corners) ctx.fillRect(corner.x - tick / 2, corner.y - tick / 2, tick, tick);
+      // 旋转点的引线：从顶边中点拉出来，不然那个圆点看着像灰尘
+      ctx.beginPath();
+      ctx.moveTo(center.x, b.y - gap);
+      ctx.lineTo(rotateAt.x, rotateAt.y + 5 * unit);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(rotateAt.x, rotateAt.y, 5 * unit, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
+      handlesRef.current = {
+        center,
+        corners: corners.map((corner) => rotatePoint(corner, center, deg)),
+        rotate: rotatePoint(rotateAt, center, deg),
+        unit,
+      };
+    } else {
+      handlesRef.current = null;
     }
   }, [viewAnnotations, draft, base, image, selectedId, box]);
 
@@ -195,6 +244,74 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     return 6 * (image.width / Math.max(1, rect.width));
   }, [image]);
 
+  const startXform = useCallback(
+    (kind: 'rotate' | 'scale', start: Point, id: string, corner = 0) => {
+      const target = viewAnnotations.find((item) => item.id === id);
+      if (!target) return;
+      const bounds = annotationBounds(target);
+      xformRef.current = {
+        id,
+        kind,
+        corner,
+        start,
+        bounds,
+        center: rectCenter(bounds),
+        startDeg: target.rotate ?? 0,
+        origin: viewAnnotations,
+        moved: false,
+        next: viewAnnotations,
+      };
+      setMoving(viewAnnotations);
+    },
+    [viewAnnotations],
+  );
+
+  /**
+   * 手柄拖动的每一帧：从冻结的原始形状重算，不叠加上一帧。
+   * 旋转只改 rotate 字段；缩放把系数烘进几何，并把「旋转后锚点会飘」的那段位移补回去，
+   * 这样被拖的那个角始终钉在指针下面。
+   */
+  const applyXform = useCallback(
+    (state: XformState, point: Point, shift: boolean): Annotation[] => {
+      const target = state.origin.find((item) => item.id === state.id);
+      if (!target) return state.origin;
+
+      if (state.kind === 'rotate') {
+        const a0 = Math.atan2(state.start.y - state.center.y, state.start.x - state.center.x);
+        const a1 = Math.atan2(point.y - state.center.y, point.x - state.center.x);
+        const raw = state.startDeg + ((a1 - a0) * 180) / Math.PI;
+        const deg = shift ? snapDeg(raw) : normalizeDeg(raw);
+        return state.origin.map((item) => (item.id === state.id ? { ...item, rotate: deg } : item));
+      }
+
+      const localStart = rotatePoint(state.start, state.center, -state.startDeg);
+      const localNow = rotatePoint(point, state.center, -state.startDeg);
+      const anchor = rectCorners(state.bounds)[OPPOSITE_CORNER[state.corner] ?? 0];
+      const dx0 = localStart.x - anchor.x;
+      const dy0 = localStart.y - anchor.y;
+      let sx = Math.abs(dx0) < 0.5 ? 1 : (localNow.x - anchor.x) / dx0;
+      let sy = Math.abs(dy0) < 0.5 ? 1 : (localNow.y - anchor.y) / dy0;
+      if (shift) {
+        // Shift 等比：取两轴的平均，符号各自保留（负号是翻面，不去拦）
+        const uniform = (Math.abs(sx) + Math.abs(sy)) / 2;
+        sx = (sx < 0 ? -1 : 1) * uniform;
+        sy = (sy < 0 ? -1 : 1) * uniform;
+      }
+      const clampScale = (v: number) => (Math.abs(v) < 0.02 ? (v < 0 ? -0.02 : 0.02) : v);
+      sx = clampScale(sx);
+      sy = clampScale(sy);
+
+      let scaled = scaleAnnotation(target, anchor, sx, sy);
+      if (state.startDeg) {
+        const before = rotatePoint(anchor, state.center, state.startDeg);
+        const after = rotatePoint(anchor, rectCenter(annotationBounds(scaled)), state.startDeg);
+        scaled = translateAnnotation(scaled, before.x - after.x, before.y - after.y);
+      }
+      return state.origin.map((item) => (item.id === state.id ? scaled : item));
+    },
+    [],
+  );
+
   const startMove = useCallback(
     (target: Annotation, point: Point) => {
       moveRef.current = { id: target.id, start: point, origin: viewAnnotations, moved: false, next: viewAnnotations };
@@ -209,6 +326,22 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = toImagePoint(event);
     const tolerance = hitTolerance();
+
+    // ⓪ 手柄最先判：它们贴在选中框外沿，落在「拖整条」的判定圈里，
+    //    顺序放低了就永远点不到，缩放和旋转等于没做。
+    const handles = handlesRef.current;
+    if (selectedId && handles) {
+      const grab = 8 * handles.unit;
+      if (distance(point, handles.rotate) <= grab * 1.4) {
+        startXform('rotate', point, selectedId);
+        return;
+      }
+      const corner = handles.corners.findIndex((c) => distance(point, c) <= grab);
+      if (corner >= 0) {
+        startXform('scale', point, selectedId, corner);
+        return;
+      }
+    }
 
     // ① 先判"是不是想挪已有的标注"：已选中且点在它的框里，或点在某条标注的描边上。
     //    这一步放在所有工具之前——画完想微调时，手指落点往往就压在刚画的框上。
@@ -257,6 +390,15 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   };
 
   const handleMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const xform = xformRef.current;
+    if (xform) {
+      const next = applyXform(xform, toImagePoint(event), event.shiftKey);
+      xform.next = next;
+      xform.moved = true;
+      setMoving(next);
+      return;
+    }
+
     const move = moveRef.current;
     if (move) {
       const point = toImagePoint(event);
@@ -347,6 +489,15 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   };
 
   const handleUp = () => {
+    const xform = xformRef.current;
+    if (xform) {
+      xformRef.current = null;
+      setMoving(null);
+      // 一次拖动只算一步撤销：中途的每一帧都不进历史
+      if (xform.moved) commit(xform.next);
+      return;
+    }
+
     const pending = textPendingRef.current;
     if (pending) {
       textPendingRef.current = null;
@@ -530,6 +681,17 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
       }
       const keyTarget = event.target as HTMLElement | null;
       if (keyTarget && (keyTarget.tagName === 'INPUT' || keyTarget.tagName === 'TEXTAREA')) return;
+      if (selectedId && (event.key === ']' || event.key === '[')) {
+        // Ctrl+] / Ctrl+[ 上下挪一层，Alt 加成一次到底/到顶。
+        // 这也是「先画错的挡住了后画对的」时唯一能救回来的路（QQ 里没有图层树）。
+        const dir = event.key === ']' ? (event.altKey ? 'front' : 'forward') : event.altKey ? 'back' : 'backward';
+        if (event.ctrlKey || event.metaKey || event.altKey) {
+          event.preventDefault();
+          const next = reorderAnnotation(annotations, selectedId, dir);
+          if (next !== annotations) commit(next);
+          return;
+        }
+      }
       if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
         event.preventDefault();
         const next = annotations.filter((item) => item.id !== selectedId);
@@ -567,6 +729,8 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
   });
 
   const size = { w: image.width, h: image.height };
+  const selectedItem = selectedId ? annotations.find((item) => item.id === selectedId) ?? null : null;
+  const layerAt = selectedItem ? annotations.findIndex((item) => item.id === selectedItem.id) + 1 : 0;
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-ink-950">
@@ -602,6 +766,20 @@ export function Editor({ image, settings, onClose, onSaved, onPin, onLong, onOcr
           <span className="border border-white/10 bg-black/40 px-1.5 py-0.5 text-paper/70" title={tt('edMoveHint')}>
             {tt('edMoveHintCompact')}
           </span>
+          {selectedItem ? (
+            <span
+              data-testid="ed-selection-info"
+              className="border border-[#12B7F5]/40 bg-black/40 px-1.5 py-0.5 text-[#12B7F5]"
+            >
+              {tt('edLayerInfo', {
+                i: layerAt,
+                n: annotations.length,
+                w: Math.round(annotationBounds(selectedItem).w),
+                h: Math.round(annotationBounds(selectedItem).h),
+                deg: Math.round(selectedItem.rotate ?? 0),
+              })}
+            </span>
+          ) : null}
         </div>
 
         {textDraft ? (
